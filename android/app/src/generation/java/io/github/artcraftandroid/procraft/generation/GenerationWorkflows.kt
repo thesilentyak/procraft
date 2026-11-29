@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.procraft.canvas.CanvasViewModel
 import io.github.artcraftandroid.procraft.core.Generation
 import io.github.artcraftandroid.procraft.core.GenerationException
+import io.github.artcraftandroid.procraft.core.PaletteMode
 import io.github.artcraftandroid.procraft.core.ParameterInfo
 import io.github.artcraftandroid.procraft.core.ParameterKind
 import io.github.artcraftandroid.procraft.core.ParameterValue
@@ -82,6 +83,7 @@ internal object Workflows {
     // the chosen workflow's rows' values as typed (by name), and which workflow they are for
     private val values = mutableStateMapOf<String, String>()
     private var valuesFor: String? = null
+    private var paletteMode by mutableStateOf<PaletteMode?>(null)
     // a card's menu (its id), Keep's name, a kept card asked about deleting
     private var menu by mutableStateOf<String?>(null)
     private var keepName by mutableStateOf("")
@@ -122,15 +124,32 @@ internal object Workflows {
         prefs(context).edit().putString("workflow", id).apply()
     }
 
+    private fun defaultPaletteMode(g: Generation, id: String): PaletteMode =
+        if (g.workflowCards().firstOrNull { it.id == id }?.animates == true) PaletteMode.AUTO else PaletteMode.OFF
+
+    private fun readPaletteMode(context: Context, g: Generation, id: String, params: List<ParameterInfo>): PaletteMode {
+        return when (prefs(context).getString("wf:$id:__palette_mode", null)) {
+            "AUTO" -> PaletteMode.AUTO
+            "PASTE" -> PaletteMode.PASTE
+            "OFF" -> PaletteMode.OFF
+            else -> {
+                val pal = params.firstOrNull { it.kind == ParameterKind.TEXT && it.name.trim().equals("palette", true) }
+                if (pal != null && !values[pal.name].isNullOrBlank()) PaletteMode.PASTE else defaultPaletteMode(g, id)
+            }
+        }
+    }
+
     /** Pre-fills layer pickers (e.g. First frame / Last frame) for workflow `id`. */
     fun prefill(context: Context, g: Generation, id: String, layers: Map<String, String>) {
         valuesFor = id
         values.clear()
         val p = prefs(context)
-        for (param in g.workflowParameters(id)) {
+        val params = g.workflowParameters(id)
+        for (param in params) {
             if (param.kind == ParameterKind.IMAGE_LAYER || param.kind == ParameterKind.MASK_LAYER) continue
             p.getString("wf:$id:${param.name}", null)?.let { values[param.name] = it }
         }
+        paletteMode = readPaletteMode(context, g, id, params)
         values.putAll(layers)
     }
 
@@ -138,6 +157,7 @@ internal object Workflows {
     fun clearLayers() {
         valuesFor = null
         values.clear()
+        paletteMode = null
     }
 
     /** Why the chosen workflow can't run; none when it can (or none is chosen). */
@@ -254,6 +274,12 @@ internal object Workflows {
                 if (param.kind == ParameterKind.IMAGE_LAYER || param.kind == ParameterKind.MASK_LAYER) continue
                 p.getString("wf:$id:${param.name}", null)?.let { values[param.name] = it }
             }
+            paletteMode = readPaletteMode(context, g, id, params)
+        }
+        val currentPaletteMode = paletteMode ?: defaultPaletteMode(g, id)
+        fun setPaletteMode(mode: PaletteMode) {
+            paletteMode = mode
+            prefs(context).edit().putString("wf:$id:__palette_mode", mode.name).apply()
         }
         fun set(param: ParameterInfo, value: String) {
             values[param.name] = value
@@ -264,19 +290,21 @@ internal object Workflows {
         val prompt = params.firstOrNull { it.kind == ParameterKind.PROMPT }
         val inView = params.filter { it.inView && it != prompt }
         val folded = params.filter { !it.inView }
-        for (p in inView) ParamRow(vm, p, values[p.name] ?: p.default) { set(p, it) }
+        for (p in inView) ParamRow(vm, p, values[p.name] ?: p.default, currentPaletteMode, { setPaletteMode(it) }) { set(p, it) }
         if (folded.isNotEmpty()) {
             Row(Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 6.dp).tap { moreOpen = !moreOpen }, verticalAlignment = Alignment.CenterVertically) {
                 Text("MORE", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Text(if (moreOpen) "  ⌃" else "  ⌄", color = Dim, fontSize = 13.sp)
             }
             if (moreOpen) {
-                for (p in folded) ParamRow(vm, p, values[p.name] ?: p.default) { set(p, it) }
+                for (p in folded) ParamRow(vm, p, values[p.name] ?: p.default, currentPaletteMode, { setPaletteMode(it) }) { set(p, it) }
                 Text("Back to defaults", color = Pc.Accent, fontSize = 14.sp, modifier = Modifier.padding(start = 18.dp, top = 8.dp, bottom = 4.dp).tap {
                     val edit = prefs(context).edit()
                     for (p in params) edit.remove("wf:$id:${p.name}")
+                    edit.remove("wf:$id:__palette_mode")
                     edit.apply()
                     values.clear()
+                    paletteMode = defaultPaletteMode(g, id)
                 })
             }
         }
@@ -285,7 +313,14 @@ internal object Workflows {
 
     /** One row: its control for its kind. */
     @Composable
-    private fun ParamRow(vm: CanvasViewModel, p: ParameterInfo, value: String, set: (String) -> Unit) {
+    private fun ParamRow(
+        vm: CanvasViewModel,
+        p: ParameterInfo,
+        value: String,
+        paletteMode: PaletteMode,
+        setPaletteMode: (PaletteMode) -> Unit,
+        set: (String) -> Unit,
+    ) {
         val focus = LocalFocusManager.current
         when (p.kind) {
             ParameterKind.TOGGLE -> Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(RowFill).tap { set((!isOn(value)).toString()) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -318,7 +353,7 @@ internal object Workflows {
                 }
             }
             ParameterKind.TEXT -> if (p.name.trim().equals("palette", true) && vm.pixelArtOpen) {
-                PaletteField(vm, p.name, value, set)
+                PaletteField(vm, p.name, paletteMode, setPaletteMode, value, set)
             } else {
                 Field(p.name, value, KeyboardType.Text, set)
             }
@@ -326,36 +361,93 @@ internal object Workflows {
     }
 
     @Composable
-    private fun PaletteField(vm: CanvasViewModel, name: String, value: String, set: (String) -> Unit) {
+    private fun PaletteField(
+        vm: CanvasViewModel,
+        name: String,
+        mode: PaletteMode,
+        setMode: (PaletteMode) -> Unit,
+        value: String,
+        set: (String) -> Unit,
+    ) {
         val focus = LocalFocusManager.current
         val palette = vm.pixelPalette
         Column {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(RowFill).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(44.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(RowFill).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(name, color = Ink, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                Box(Modifier.width(170.dp), contentAlignment = Alignment.CenterEnd) {
-                    if (value.isEmpty()) Text("Auto", color = Pc.Disabled, fontSize = 14.sp, maxLines = 1)
-                    BasicTextField(value, set, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(color = Ink, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End), cursorBrush = SolidColor(Pc.Accent),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
-                }
-            }
-            if (palette.isNotEmpty() || value.isNotBlank()) {
-                Row(Modifier.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (palette.isNotEmpty()) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(9.dp)).background(Field).padding(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val options = listOf(PaletteMode.AUTO to "Auto", PaletteMode.PASTE to "Paste", PaletteMode.OFF to "Off")
+                    for ((opt, label) in options) {
+                        val selected = mode == opt
                         Box(
-                            Modifier.clip(RoundedCornerShape(10.dp)).background(Pc.Accent.copy(alpha = 0.16f)).tap {
-                                focus.clearFocus()
-                                set(palette.joinToString(", ") { "#%06x".format(java.util.Locale.ROOT, it and 0xFFFFFF) })
-                            }.padding(horizontal = 10.dp, vertical = 5.dp),
+                            Modifier.clip(RoundedCornerShape(7.dp))
+                                .background(if (selected) Pc.Accent else Color.Transparent)
+                                .tap { focus.clearFocus(); setMode(opt) }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text("Canvas palette (${palette.size})", color = Pc.Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                label,
+                                color = if (selected) Color.White else Dim,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                            )
                         }
                     }
-                    if (value.isNotBlank()) {
-                        Text("Clear", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp).tap {
-                            focus.clearFocus()
-                            set("")
-                        }.padding(vertical = 5.dp))
+                }
+            }
+            when (mode) {
+                PaletteMode.AUTO -> Text(
+                    "Uses your sprite's colours",
+                    color = Dim, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 20.dp, end = 18.dp, top = 2.dp, bottom = 4.dp),
+                )
+                PaletteMode.OFF -> Text(
+                    "Free colours — no palette lock",
+                    color = Dim, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 20.dp, end = 18.dp, top = 2.dp, bottom = 4.dp),
+                )
+                PaletteMode.PASTE -> {
+                    Box(
+                        Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 2.dp).fillMaxWidth()
+                            .height(40.dp).clip(RoundedCornerShape(10.dp)).background(Field)
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (value.isEmpty()) Text("#1a1c2c, #5d275d, …", color = Pc.Disabled, fontSize = 13.sp, maxLines = 1)
+                        BasicTextField(
+                            value, set, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            textStyle = TextStyle(color = Ink, fontSize = 13.sp), cursorBrush = SolidColor(Pc.Accent),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                        )
+                    }
+                    if (palette.isNotEmpty() || value.isNotBlank()) {
+                        Row(Modifier.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (palette.isNotEmpty()) {
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(10.dp)).background(Pc.Accent.copy(alpha = 0.16f)).tap {
+                                        focus.clearFocus()
+                                        set(palette.joinToString(", ") { "#%06x".format(java.util.Locale.ROOT, it and 0xFFFFFF) })
+                                    }.padding(horizontal = 10.dp, vertical = 5.dp),
+                                ) {
+                                    Text("Canvas palette (${palette.size})", color = Pc.Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                            if (value.isNotBlank()) {
+                                Text("Clear", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp).tap {
+                                    focus.clearFocus()
+                                    set("")
+                                }.padding(vertical = 5.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -459,9 +551,11 @@ internal object Workflows {
                 else -> ParameterValue.Text(p.name, v)
             }
         }
+        val hasPalette = params.any { it.kind == ParameterKind.TEXT && it.name.trim().equals("palette", true) }
+        val mode = if (vm.pixelArtOpen && hasPalette) paletteMode ?: defaultPaletteMode(g, id) else null
         problem = null
         return try {
-            g.generateWorkflow(session, WorkflowRun(id, out, seed, count.toUInt()))
+            g.generateWorkflow(session, WorkflowRun(id, out, seed, count.toUInt(), mode))
             null
         } catch (e: GenerationException) {
             e.message

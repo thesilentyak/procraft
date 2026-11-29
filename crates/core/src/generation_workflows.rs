@@ -118,6 +118,17 @@ pub enum ParameterValue {
     },
 }
 
+/// How a pixel-art workflow's `Palette` parameter constrains colours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum PaletteMode {
+    /// Lock to the exact colours already drawn on the sprite (or both frames for in-betweens).
+    Auto,
+    /// Lock to the hex colours given in the workflow's `Palette` parameter.
+    Paste,
+    /// Do not constrain colours; let the model and snapper pick freely.
+    Off,
+}
+
 /// What a workflow run is asked for: the card, the rows' values (one not given keeps its
 /// default; a layer picker not given takes the layer of its name, else the current layer), the
 /// seed (none: a random one) and how many pictures.
@@ -127,6 +138,10 @@ pub struct WorkflowRun {
     pub values: Vec<ParameterValue>,
     pub seed: Option<u64>,
     pub count: u32,
+    /// How to handle a pixel-art workflow's `Palette`; none picks Paste if `Palette` text is
+    /// non-empty, else Auto for animations and Off for still images.
+    #[uniffi(default = None)]
+    pub palette_mode: Option<PaletteMode>,
 }
 
 impl From<&Param> for ParameterInfo {
@@ -326,7 +341,37 @@ impl Generation {
                 layers.insert(param.name.clone(), picture);
             }
         }
-        let custom_pal = if pixel_art { custom_palette(&params, &values) } else { None };
+        let palette_param = params
+            .iter()
+            .find(|p| p.kind == ParamKind::Text && p.name.trim().eq_ignore_ascii_case("palette"))
+            .map(|p| p.name.clone());
+        let pasted_pal = if pixel_art { custom_palette(&params, &values) } else { None };
+        let palette_mode = run.palette_mode.unwrap_or_else(|| {
+            if pasted_pal.is_some() {
+                PaletteMode::Paste
+            } else if is_animation {
+                PaletteMode::Auto
+            } else {
+                PaletteMode::Off
+            }
+        });
+        if pixel_art && let Some(name) = &palette_param {
+            match palette_mode {
+                PaletteMode::Off => {
+                    values.insert(name.clone(), ParamValue::Text(String::new()));
+                }
+                PaletteMode::Auto => {
+                    let hex = if is_animation {
+                        String::new()
+                    } else {
+                        canvas.colours.as_deref().map(format_palette).unwrap_or_default()
+                    };
+                    values.insert(name.clone(), ParamValue::Text(hex));
+                }
+                PaletteMode::Paste => {}
+            }
+        }
+        let active_paste = if palette_mode == PaletteMode::Paste { pasted_pal } else { None };
         // pixel-art animations flatten onto an auto-picked backdrop colour (white unless the sprite
         // or Palette has near-white, in which case a chroma-key colour clear of every frame)
         if is_animation && pixel_art {
@@ -341,7 +386,7 @@ impl Generation {
                     frames.push(&pic.rgba);
                 }
             }
-            let bg = procraft_engine::pixel::backdrop_colour(&frames, custom_pal.as_deref().unwrap_or(&[]));
+            let bg = procraft_engine::pixel::backdrop_colour(&frames, active_paste.as_deref().unwrap_or(&[]));
             if let Some(reference) = canvas.reference.as_ref() {
                 let mut pic = reference.clone();
                 crate::generation::on_colour(&mut pic.rgba, bg);
@@ -392,25 +437,31 @@ impl Generation {
             let first_raw = first_name.and_then(|n| raw_layers.get(n)).cloned();
             let last_raw = last_name.and_then(|n| raw_layers.get(n)).cloned();
             if pixel_art {
-                if let Some(pal) = custom_pal {
-                    (Some(pal), None, None, insert_after)
-                } else {
-                    let colours = match (&first_raw, &last_raw) {
-                        (Some(a), Some(b)) => {
-                            combined_colours(&a.rgba, &b.rgba, crate::generation::MOST_SNAPPED_COLOURS)
-                        }
-                        (Some(a), None) => {
-                            procraft_engine::pixel::colours_of(&a.rgba, crate::generation::MOST_SNAPPED_COLOURS)
-                        }
-                        _ => canvas.colours,
-                    };
-                    (colours, first_raw, last_raw, insert_after)
+                match palette_mode {
+                    PaletteMode::Off => (None, None, None, insert_after),
+                    PaletteMode::Paste => (active_paste, None, None, insert_after),
+                    PaletteMode::Auto => {
+                        let colours = match (&first_raw, &last_raw) {
+                            (Some(a), Some(b)) => {
+                                combined_colours(&a.rgba, &b.rgba, crate::generation::MOST_SNAPPED_COLOURS)
+                            }
+                            (Some(a), None) => {
+                                procraft_engine::pixel::colours_of(&a.rgba, crate::generation::MOST_SNAPPED_COLOURS)
+                            }
+                            _ => canvas.colours,
+                        };
+                        (colours, first_raw, last_raw, insert_after)
+                    }
                 }
             } else {
                 (None, None, None, insert_after)
             }
-        } else if is_animation && pixel_art && custom_pal.is_some() {
-            (custom_pal, None, None, None)
+        } else if is_animation && pixel_art {
+            match palette_mode {
+                PaletteMode::Off => (None, None, None, None),
+                PaletteMode::Paste => (active_paste, None, None, None),
+                PaletteMode::Auto => (canvas.colours, canvas.reference, None, None),
+            }
         } else {
             (canvas.colours, canvas.reference, None, None)
         };
@@ -530,6 +581,15 @@ fn custom_palette(params: &[Param], values: &BTreeMap<String, ParamValue>) -> Op
     )
 }
 
+/// Formats up to [`procraft_engine::pixel::MOST_COLOURS`] RGB colours as `"#rrggbb, …"`;
+/// empty when there are none or more than that limit.
+fn format_palette(colours: &[[u8; 3]]) -> String {
+    if colours.is_empty() || colours.len() > procraft_engine::pixel::MOST_COLOURS {
+        return String::new();
+    }
+    colours.iter().map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")).collect::<Vec<_>>().join(", ")
+}
+
 /// The part of a canvas-wide mask in `[x, y, w, h]`.
 fn crop(mask: &[u8], width: u32, [x, y, w, h]: [u32; 4]) -> Vec<u8> {
     let mut out = Vec::with_capacity((w as usize).saturating_mul(h as usize));
@@ -641,5 +701,8 @@ mod tests {
         assert_eq!(custom_palette(&params, &values), Some(vec![[0x1A, 0x1C, 0x2C], [0xF4, 0xF4, 0xF4]]));
         values.insert("Palette".into(), ParamValue::Text("   ".into()));
         assert_eq!(custom_palette(&params, &values), None);
+        assert_eq!(format_palette(&[[0x1A, 0x1C, 0x2C], [0xFF, 0xFF, 0xFF]]), "#1a1c2c, #ffffff");
+        assert_eq!(format_palette(&[]), "");
+        assert_eq!(format_palette(&vec![[0, 0, 0]; procraft_engine::pixel::MOST_COLOURS + 1]), "");
     }
 }
