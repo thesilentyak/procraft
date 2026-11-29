@@ -33,6 +33,16 @@
       "max": 5
     }
   },
+  "7": {
+    "class_type": "ETN_Parameter",
+    "inputs": {
+      "name": "Palette",
+      "type": "text",
+      "default": "",
+      "min": -10000000000.0,
+      "max": 10000000000.0
+    }
+  },
   "5": {
     "class_type": "ETN_KritaImageLayer",
     "inputs": {
@@ -190,10 +200,27 @@
     }
   },
   "20": {
-    "class_type": "EmptyImage",
+    "class_type": "ImageCrop",
     "inputs": {
-      "batch_size": 1,
-      "color": 16777215,
+      "width": 1,
+      "height": 1,
+      "x": 0,
+      "y": 0,
+      "image": [
+        "5",
+        0
+      ]
+    }
+  },
+  "26": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "upscale_method": "nearest-exact",
+      "crop": "disabled",
+      "image": [
+        "20",
+        0
+      ],
       "width": [
         "12",
         1
@@ -209,7 +236,7 @@
     "inputs": {
       "resize_source": false,
       "destination": [
-        "20",
+        "26",
         0
       ],
       "source": [
@@ -231,7 +258,7 @@
     "inputs": {
       "resize_source": false,
       "destination": [
-        "20",
+        "26",
         0
       ],
       "source": [
@@ -587,10 +614,9 @@
       "output_mode": "exact_size",
       "output_scale": 1,
       "transparency": "connected_chroma_key",
-      "key_color": "#FFFFFF",
+      "key_color": "auto",
       "key_tolerance": 48,
       "cell_method": "majority",
-      "custom_palette": "",
       "grid_mode": "uniform",
       "image": [
         "50",
@@ -607,6 +633,10 @@
       "exact_height": [
         "1",
         2
+      ],
+      "custom_palette": [
+        "7",
+        0
       ]
     }
   },

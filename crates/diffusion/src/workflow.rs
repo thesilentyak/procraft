@@ -809,19 +809,29 @@ mod tests {
         let w = Workflow::parse("Animate", include_str!("../tests/workflows/pixel-animation.json")).unwrap();
         let params = w.parameters(&Map::new());
         let names: Vec<_> = params.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["Frames", "Prompt", "Seconds"]);
+        assert_eq!(names, ["Frames", "Palette", "Prompt", "Seconds"]);
         assert_eq!(params[0].kind, ParamKind::Number { min: Some(2.0), max: Some(24.0), integer: true });
-        assert_eq!(params[2].kind, ParamKind::Number { min: Some(1.0), max: Some(5.0), integer: false });
-        let run = inputs(&[("Prompt", ParamValue::Text("walks to the right".into()))]);
+        assert_eq!(params[1].kind, ParamKind::Text);
+        assert_eq!(params[3].kind, ParamKind::Number { min: Some(1.0), max: Some(5.0), integer: false });
+        let run = inputs(&[
+            ("Prompt", ParamValue::Text("walks to the right".into())),
+            ("Palette", ParamValue::Text("#1a1c2c, #ffffff".into())),
+        ]);
         let prepared = w.prepare(&params, &run, &Map::new()).unwrap();
         assert_eq!(input(&prepared, "StringConcatenate", "string_b"), "walks to the right");
         assert_eq!(input(&prepared, "RandomNoise", "noise_seed"), 7);
         // the canvas's size wherever it's used, and the defaults where the app left them
         assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_height"), 48);
-        assert_eq!(
-            input(&prepared, "ImageScaleBy", "image")[0].as_str().map(|n| prepared.graph.class(n)),
-            Some(Some("ETN_LoadImageBase64"))
-        );
+        assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "key_color"), "auto");
+        assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "custom_palette"), "#1a1c2c, #ffffff");
+        assert_eq!(prepared.graph.nodes_of("ETN_LoadImageBase64").len(), 1);
+        let scaled_src = prepared
+            .graph
+            .inputs("18")
+            .and_then(|i| i.get("image"))
+            .and_then(|v| v[0].as_str())
+            .map(|n| prepared.graph.class(n));
+        assert_eq!(scaled_src, Some(Some("ETN_LoadImageBase64")));
         let maths = prepared.graph.nodes_of("ComfyMathExpression");
         let values: Vec<Value> =
             maths.iter().filter_map(|n| prepared.graph.inputs(n).and_then(|i| i.get("values.a")).cloned()).collect();
@@ -841,18 +851,24 @@ mod tests {
         assert!(pixel.inbetweens());
         let params = pixel.parameters(&Map::new());
         let names: Vec<_> = params.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["First frame", "Frames", "Last frame", "Prompt", "Seconds"]);
+        assert_eq!(names, ["First frame", "Frames", "Last frame", "Palette", "Prompt", "Seconds"]);
         assert_eq!(params[0].kind, ParamKind::ImageLayer);
         assert_eq!(params[1].kind, ParamKind::Number { min: Some(1.0), max: Some(20.0), integer: true });
         assert_eq!(params[2].kind, ParamKind::ImageLayer);
-        assert_eq!(params[4].kind, ParamKind::Number { min: Some(0.9), max: Some(5.0), integer: false });
-        let mut run = inputs(&[("Prompt", ParamValue::Text("leaps upward".into()))]);
+        assert_eq!(params[3].kind, ParamKind::Text);
+        assert_eq!(params[5].kind, ParamKind::Number { min: Some(0.9), max: Some(5.0), integer: false });
+        let mut run = inputs(&[
+            ("Prompt", ParamValue::Text("leaps upward".into())),
+            ("Palette", ParamValue::Text("#1a1c2c, #f4f4f4".into())),
+        ]);
         run.layers.insert("First frame".into(), picture(64, 48));
         run.layers.insert("Last frame".into(), picture(64, 48));
         let prepared = pixel.prepare(&params, &run, &Map::new()).unwrap();
         assert_eq!(prepared.graph.nodes_of("ETN_LoadImageBase64").len(), 3);
         assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_width"), 64);
         assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_height"), 48);
+        assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "key_color"), "auto");
+        assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "custom_palette"), "#1a1c2c, #f4f4f4");
         assert_eq!(prepared.outputs.len(), 1);
         assert!(prepared.outputs[0].animation);
 

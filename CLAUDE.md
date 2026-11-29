@@ -231,6 +231,10 @@ Package `io.github.hekel1989.procraftdiffusion.debug` (the old ProCraft debug ap
   frames' combined colours and steady pixels still across both (`pixel::steady_between`), and Apply
   inserts the middle frames right between First and Last inside the same animation; Frame options ›
   In-between with AI… pre-fills current + next frame, and image/mask layer pickers show in view.
+  Both pixel video starters also support an optional `Palette` parameter (with a one-tap **Canvas
+  palette** button in Generate; when filled in, ProCraft respects those hex colours instead of the
+  original sprite's) and automatic white-safe chroma-key backdrops (`pixel::backdrop_colour` +
+  `key_color = "auto"` + corner-sampled padding).
 
 ## Working with DeepSeek (optional)
 

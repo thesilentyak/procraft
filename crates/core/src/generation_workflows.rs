@@ -287,7 +287,7 @@ impl Generation {
         let pixel_art = session.shared.lock().doc.pixel_art;
         let is_animation = workflow.animates();
         let is_inbetween = workflow.inbetweens();
-        let canvas = session.workflow_canvas()?;
+        let mut canvas = session.workflow_canvas()?;
         let mut values = BTreeMap::new();
         let mut layers = BTreeMap::new();
         let mut raw_layers = BTreeMap::new();
@@ -307,12 +307,7 @@ impl Generation {
                     if let Some(picture) = session.layer_picture(*layer)? {
                         picked_ids.insert(name.clone(), *layer);
                         raw_layers.insert(name.clone(), picture.clone());
-                        let mut sent = picture;
-                        let is_image = params.iter().any(|p| p.name == *name && p.kind == ParamKind::ImageLayer);
-                        if is_animation && pixel_art && is_image {
-                            crate::generation::on_white(&mut sent.rgba);
-                        }
-                        layers.insert(name.clone(), sent);
+                        layers.insert(name.clone(), picture);
                     }
                 }
             }
@@ -328,11 +323,34 @@ impl Generation {
             {
                 picked_ids.insert(param.name.clone(), id);
                 raw_layers.insert(param.name.clone(), picture.clone());
-                let mut sent = picture;
-                if is_animation && pixel_art && param.kind == ParamKind::ImageLayer {
-                    crate::generation::on_white(&mut sent.rgba);
+                layers.insert(param.name.clone(), picture);
+            }
+        }
+        let custom_pal = if pixel_art { custom_palette(&params, &values) } else { None };
+        // pixel-art animations flatten onto an auto-picked backdrop colour (white unless the sprite
+        // or Palette has near-white, in which case a chroma-key colour clear of every frame)
+        if is_animation && pixel_art {
+            let mut frames: Vec<&[u8]> = Vec::new();
+            if !is_inbetween
+                && let Some(reference) = canvas.reference.as_ref()
+            {
+                frames.push(&reference.rgba);
+            }
+            for param in params.iter().filter(|p| p.kind == ParamKind::ImageLayer) {
+                if let Some(pic) = raw_layers.get(&param.name) {
+                    frames.push(&pic.rgba);
                 }
-                layers.insert(param.name.clone(), sent);
+            }
+            let bg = procraft_engine::pixel::backdrop_colour(&frames, custom_pal.as_deref().unwrap_or(&[]));
+            if let Some(reference) = canvas.reference.as_ref() {
+                let mut pic = reference.clone();
+                crate::generation::on_colour(&mut pic.rgba, bg);
+                canvas.picture = pic;
+            }
+            for param in params.iter().filter(|p| p.kind == ParamKind::ImageLayer) {
+                if let Some(sent) = layers.get_mut(&param.name) {
+                    crate::generation::on_colour(&mut sent.rgba, bg);
+                }
             }
         }
         let prompt = params
@@ -374,17 +392,25 @@ impl Generation {
             let first_raw = first_name.and_then(|n| raw_layers.get(n)).cloned();
             let last_raw = last_name.and_then(|n| raw_layers.get(n)).cloned();
             if pixel_art {
-                let colours = match (&first_raw, &last_raw) {
-                    (Some(a), Some(b)) => combined_colours(&a.rgba, &b.rgba, crate::generation::MOST_SNAPPED_COLOURS),
-                    (Some(a), None) => {
-                        procraft_engine::pixel::colours_of(&a.rgba, crate::generation::MOST_SNAPPED_COLOURS)
-                    }
-                    _ => canvas.colours,
-                };
-                (colours, first_raw, last_raw, insert_after)
+                if let Some(pal) = custom_pal {
+                    (Some(pal), None, None, insert_after)
+                } else {
+                    let colours = match (&first_raw, &last_raw) {
+                        (Some(a), Some(b)) => {
+                            combined_colours(&a.rgba, &b.rgba, crate::generation::MOST_SNAPPED_COLOURS)
+                        }
+                        (Some(a), None) => {
+                            procraft_engine::pixel::colours_of(&a.rgba, crate::generation::MOST_SNAPPED_COLOURS)
+                        }
+                        _ => canvas.colours,
+                    };
+                    (colours, first_raw, last_raw, insert_after)
+                }
             } else {
                 (None, None, None, insert_after)
             }
+        } else if is_animation && pixel_art && custom_pal.is_some() {
+            (custom_pal, None, None, None)
         } else {
             (canvas.colours, canvas.reference, None, None)
         };
@@ -485,6 +511,25 @@ fn combined_colours(first: &[u8], last: &[u8], most: usize) -> Option<Vec<[u8; 3
     (!colours.is_empty()).then_some(colours)
 }
 
+/// The RGB colours parsed from a workflow's `Palette` text parameter, if present and non-empty.
+fn custom_palette(params: &[Param], values: &BTreeMap<String, ParamValue>) -> Option<Vec<[u8; 3]>> {
+    let param = params.iter().find(|p| p.kind == ParamKind::Text && p.name.trim().eq_ignore_ascii_case("palette"))?;
+    let text = match values.get(&param.name) {
+        Some(ParamValue::Text(t)) => t.as_str(),
+        _ => param.default.as_str(),
+    };
+    let parsed = procraft_engine::pixel::parse_palette(text);
+    if parsed.is_empty() {
+        return None;
+    }
+    Some(
+        parsed
+            .into_iter()
+            .map(|c| [((c >> 16) & 0xFF) as u8, ((c >> 8) & 0xFF) as u8, (c & 0xFF) as u8])
+            .collect(),
+    )
+}
+
 /// The part of a canvas-wide mask in `[x, y, w, h]`.
 fn crop(mask: &[u8], width: u32, [x, y, w, h]: [u32; 4]) -> Vec<u8> {
     let mut out = Vec::with_capacity((w as usize).saturating_mul(h as usize));
@@ -582,5 +627,19 @@ mod tests {
         let params = g.workflow_parameters("file:Pixel in-between.json".into());
         let in_view: Vec<&str> = params.iter().filter(|p| p.in_view).map(|p| p.name.as_str()).collect();
         assert_eq!(in_view, vec!["First frame", "Last frame", "Prompt"]);
+    }
+
+    #[test]
+    fn custom_palette_reads_hex_colours_from_palette_param() {
+        let params = vec![
+            Param { name: "Prompt".into(), kind: ParamKind::Prompt, default: String::new() },
+            Param { name: "Palette".into(), kind: ParamKind::Text, default: String::new() },
+        ];
+        let mut values = BTreeMap::new();
+        assert_eq!(custom_palette(&params, &values), None);
+        values.insert("Palette".into(), ParamValue::Text("#1A1C2C, #F4F4F4".into()));
+        assert_eq!(custom_palette(&params, &values), Some(vec![[0x1A, 0x1C, 0x2C], [0xF4, 0xF4, 0xF4]]));
+        values.insert("Palette".into(), ParamValue::Text("   ".into()));
+        assert_eq!(custom_palette(&params, &values), None);
     }
 }

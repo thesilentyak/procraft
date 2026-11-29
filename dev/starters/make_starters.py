@@ -260,12 +260,12 @@ def pixel_edit():
 def pixel_animation():
     """Pixel animation: MiniMax H3 animates the canvas's sprite. The sprite is blown up with hard
     edges by a whole number, so its longest side is 8 times the canvas's, between 768 and 1280
-    pixels, and centred on white, the sides a multiple of 32; it's the video's first and last
-    frame, so the move loops. The sprite's part of every few video frames is put back on the
-    canvas's pixels by SpriteFusion's Pixel Snapper, white keyed out, and the frames go back as an
-    animation (batch mode "animation"): the app puts them on the sprite's own colours, keeps its
-    pixels where they barely moved, and makes them one result whose Apply adds them as frames,
-    named after the move."""
+    pixels, and centred on its backdrop colour, the sides a multiple of 32; it's the video's first
+    and last frame, so the move loops. The sprite's part of every few video frames is put back on
+    the canvas's pixels by SpriteFusion's Pixel Snapper (optional Palette, backdrop colour
+    auto-keyed out), and the frames go back as an animation (batch mode "animation"): when Palette
+    is empty, the app puts them on the sprite's own colours and keeps its pixels where they barely
+    moved; when Palette is given, the app respects those colours."""
     unet = "minimax_h3_fl2va_pruned_int8_convrot.safetensors"
     lora = "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
     te = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
@@ -283,7 +283,7 @@ def pixel_animation():
              api_widgets={"expression": expression}, title=title, pos=pos)
 
     node(1, "ETN_KritaCanvas", [], {}, [("image", "IMAGE"), ("width", "INT"), ("height", "INT"), ("seed", "INT"), ("mask", "MASK")],
-         title="Canvas (from the app)", pos=(0, 700))
+         title="Canvas (from the app)", pos=(0, 820))
     node(2, "ETN_Parameter", ["Prompt", "prompt (positive)", "", -1e10, 1e10], {}, [("value", "*")],
          api_widgets={"name": "Prompt", "type": "prompt (positive)", "default": "", "min": -1e10, "max": 1e10},
          title="Prompt: the move (from the app)", pos=(0, 0))
@@ -293,6 +293,9 @@ def pixel_animation():
     node(4, "ETN_Parameter", ["Seconds", "number", "1.6", 1, 5], {}, [("value", "*")],
          api_widgets={"name": "Seconds", "type": "number", "default": "1.6", "min": 1, "max": 5},
          title="Seconds (from the app)", pos=(0, 440))
+    node(5, "ETN_Parameter", ["Palette", "text", "", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Palette", "type": "text", "default": "", "min": -1e10, "max": 1e10},
+         title="Palette: hex colours, or empty (from the app)", pos=(0, 620))
     canvas_w, canvas_h = (1, 1), (1, 2)
     math(11, "max(1, floor(min(1280, max(768, 8 * max(a, b))) / max(a, b)))", {"a": canvas_w, "b": canvas_h},
          "How much to blow it up", (400, 700))
@@ -303,15 +306,20 @@ def pixel_animation():
     math(15, "floor((c - a * b) / 2)", {"a": canvas_h, "b": k_int, "c": (13, 1)}, "Sprite y in the video", (400, 1500))
     math(16, "a * b", {"a": canvas_w, "b": k_int}, "Sprite width, blown up", (400, 1700))
     math(17, "a * b", {"a": canvas_h, "b": k_int}, "Sprite height, blown up", (400, 1900))
-    node(18, "ImageScaleBy", ["nearest-exact", 1.0], {"image": (1, 0), "scale_by": k_float}, [("IMAGE", "IMAGE")],
-         widget_links=["scale_by"], api_widgets={"upscale_method": "nearest-exact"}, title="Blown up with hard edges",
-         pos=(800, 700))
-    node(19, "EmptyImage", [512, 512, 1, 16777215], {"width": (12, 1), "height": (13, 1)}, [("IMAGE", "IMAGE")],
-         widget_links=["width", "height"], api_widgets={"batch_size": 1, "color": 16777215}, title="White video frame",
+    node(18, "ImageScale", ["nearest-exact", 512, 512, "disabled"],
+         {"image": (1, 0), "width": (16, 1), "height": (17, 1)}, [("IMAGE", "IMAGE")],
+         widget_links=["width", "height"], api_widgets={"upscale_method": "nearest-exact", "crop": "disabled"},
+         title="Blown up with hard edges", pos=(800, 700))
+    node(19, "ImageCrop", [1, 1, 0, 0], {"image": (1, 0)}, [("IMAGE", "IMAGE")],
+         api_widgets={"width": 1, "height": 1, "x": 0, "y": 0}, title="Backdrop colour (corner pixel)",
          pos=(800, 900))
-    node(20, "ImageCompositeMasked", [0, 0, False], {"destination": (19, 0), "source": (18, 0), "x": (14, 1), "y": (15, 1)},
+    node(26, "ImageScale", ["nearest-exact", 512, 512, "disabled"],
+         {"image": (19, 0), "width": (12, 1), "height": (13, 1)}, [("IMAGE", "IMAGE")],
+         widget_links=["width", "height"], api_widgets={"upscale_method": "nearest-exact", "crop": "disabled"},
+         title="Backdrop video frame", pos=(1150, 900))
+    node(20, "ImageCompositeMasked", [0, 0, False], {"destination": (26, 0), "source": (18, 0), "x": (14, 1), "y": (15, 1)},
          [("IMAGE", "IMAGE")], widget_links=["x", "y"], api_widgets={"resize_source": False},
-         title="First (and last) frame", pos=(800, 1100))
+         title="First (and last) frame", pos=(1150, 1100))
     before = "A 2D pixel art game sprite animation:"
     after = ("The camera is completely still, the character stays in the centre of the frame at the same size, and "
              "the plain background never changes. Crisp blocky pixel art with dark outlines, flat colours, "
@@ -358,16 +366,17 @@ def pixel_animation():
          api_widgets={"batch_index": 0, "length": 1}, pos=(2400, 560))
     node(47, "ImageListToBatch+", [], {"image": (46, 0)}, [("IMAGE", "IMAGE")], title="The frames kept", pos=(2400, 720))
     node(52, "SpriteFusionPixelSnapper",
-         [256, 1.0, "exact_size", 1, 64, 64, "connected_chroma_key", "#FFFFFF", 48, "majority", "", "uniform"],
-         {"image": (47, 0), "pixel_size": k_float, "exact_width": canvas_w, "exact_height": canvas_h},
+         [256, 1.0, "exact_size", 1, 64, 64, "connected_chroma_key", "auto", 48, "majority", "", "uniform"],
+         {"image": (47, 0), "pixel_size": k_float, "exact_width": canvas_w, "exact_height": canvas_h,
+          "custom_palette": (5, 0)},
          [("image", "IMAGE"), ("grid_width", "INT"), ("grid_height", "INT"), ("mask", "MASK"), ("key_color_used", "STRING")],
-         widget_links=["pixel_size", "exact_width", "exact_height"],
+         widget_links=["pixel_size", "exact_width", "exact_height", "custom_palette"],
          api_widgets={"colors": 256, "output_mode": "exact_size", "output_scale": 1, "transparency": "connected_chroma_key",
-                      "key_color": "#FFFFFF", "key_tolerance": 48, "cell_method": "majority", "custom_palette": "",
-                      "grid_mode": "uniform"},
-         title="Back onto the canvas's pixels (the app puts them on the sprite's colours)", pos=(2800, 0))
+                      "key_color": "auto", "key_tolerance": 48, "cell_method": "majority", "grid_mode": "uniform"},
+         title="Back onto the canvas's pixels (uses Palette, else the app puts them on the sprite's colours)",
+         pos=(2800, 0))
     node(53, "JoinImageWithAlpha", [], {"image": (52, 0), "alpha": (52, 3)}, [("IMAGE", "IMAGE")],
-         title="White taken out", pos=(3200, 0))
+         title="Background taken out", pos=(3200, 0))
     node(55, "ETN_KritaOutput", [0, 0, "", "animation", False], {"images": (53, 0)}, [],
          api_widgets={"x": 0, "y": 0, "name": "", "batch_mode": "animation", "resize_canvas": False},
          title="Back to the app, as frames", pos=(3600, 0))
@@ -377,9 +386,10 @@ def pixel_animation():
 def pixel_inbetween():
     """Pixel in-between: MiniMax H3 generates the middle frames between two frames from the canvas
     (First frame and Last frame). Both frames are blown up with hard edges by a whole number (8x
-    within 768..1280) and centred on white, the sides a multiple of 32; MiniMax H3 bridges First to
-    Last; the repeated endpoints are dropped and N evenly spaced middle frames are snapped back onto
-    the canvas's pixels with SpriteFusion's Pixel Snapper, white keyed out."""
+    within 768..1280) and centred on their shared backdrop colour, the sides a multiple of 32;
+    MiniMax H3 bridges First to Last; the repeated endpoints are dropped and N evenly spaced middle
+    frames are snapped back onto the canvas's pixels with SpriteFusion's Pixel Snapper (optional
+    Palette, backdrop colour auto-keyed out)."""
     unet = "minimax_h3_fl2va_pruned_int8_convrot.safetensors"
     lora = "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
     te = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
@@ -397,7 +407,7 @@ def pixel_inbetween():
              api_widgets={"expression": expression}, title=title, pos=pos)
 
     node(1, "ETN_KritaCanvas", [], {}, [("image", "IMAGE"), ("width", "INT"), ("height", "INT"), ("seed", "INT"), ("mask", "MASK")],
-         title="Canvas size & seed (from the app)", pos=(0, 700))
+         title="Canvas size & seed (from the app)", pos=(0, 820))
     node(2, "ETN_Parameter", ["Prompt", "prompt (positive)", "", -1e10, 1e10], {}, [("value", "*")],
          api_widgets={"name": "Prompt", "type": "prompt (positive)", "default": "", "min": -1e10, "max": 1e10},
          title="Prompt: optional motion hint (from the app)", pos=(0, 0))
@@ -407,10 +417,13 @@ def pixel_inbetween():
     node(4, "ETN_Parameter", ["Seconds", "number", "1.6", 0.9, 5], {}, [("value", "*")],
          api_widgets={"name": "Seconds", "type": "number", "default": "1.6", "min": 0.9, "max": 5},
          title="Seconds (from the app)", pos=(0, 440))
+    node(7, "ETN_Parameter", ["Palette", "text", "", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Palette", "type": "text", "default": "", "min": -1e10, "max": 1e10},
+         title="Palette: hex colours, or empty (from the app)", pos=(0, 620))
     node(5, "ETN_KritaImageLayer", ["First frame"], {}, [("image", "IMAGE"), ("mask", "MASK")],
-         api_widgets={"name": "First frame"}, title="First frame (from the app)", pos=(0, 920))
+         api_widgets={"name": "First frame"}, title="First frame (from the app)", pos=(0, 1020))
     node(6, "ETN_KritaImageLayer", ["Last frame"], {}, [("image", "IMAGE"), ("mask", "MASK")],
-         api_widgets={"name": "Last frame"}, title="Last frame (from the app)", pos=(0, 1120))
+         api_widgets={"name": "Last frame"}, title="Last frame (from the app)", pos=(0, 1220))
     canvas_w, canvas_h = (1, 1), (1, 2)
     math(11, "max(1, floor(min(1280, max(768, 8 * max(a, b))) / max(a, b)))", {"a": canvas_w, "b": canvas_h},
          "How much to blow it up", (400, 700))
@@ -429,15 +442,19 @@ def pixel_inbetween():
          {"image": (6, 0), "width": (16, 1), "height": (17, 1)}, [("IMAGE", "IMAGE")],
          widget_links=["width", "height"], api_widgets={"upscale_method": "nearest-exact", "crop": "disabled"},
          title="Last frame, hard-edged", pos=(800, 900))
-    node(20, "EmptyImage", [512, 512, 1, 16777215], {"width": (12, 1), "height": (13, 1)}, [("IMAGE", "IMAGE")],
-         widget_links=["width", "height"], api_widgets={"batch_size": 1, "color": 16777215}, title="White video frame",
+    node(20, "ImageCrop", [1, 1, 0, 0], {"image": (5, 0)}, [("IMAGE", "IMAGE")],
+         api_widgets={"width": 1, "height": 1, "x": 0, "y": 0}, title="Backdrop colour (corner pixel)",
          pos=(800, 1100))
-    node(21, "ImageCompositeMasked", [0, 0, False], {"destination": (20, 0), "source": (18, 0), "x": (14, 1), "y": (15, 1)},
+    node(26, "ImageScale", ["nearest-exact", 512, 512, "disabled"],
+         {"image": (20, 0), "width": (12, 1), "height": (13, 1)}, [("IMAGE", "IMAGE")],
+         widget_links=["width", "height"], api_widgets={"upscale_method": "nearest-exact", "crop": "disabled"},
+         title="Backdrop video frame", pos=(1150, 1100))
+    node(21, "ImageCompositeMasked", [0, 0, False], {"destination": (26, 0), "source": (18, 0), "x": (14, 1), "y": (15, 1)},
          [("IMAGE", "IMAGE")], widget_links=["x", "y"], api_widgets={"resize_source": False},
-         title="First frame on white", pos=(1150, 700))
-    node(22, "ImageCompositeMasked", [0, 0, False], {"destination": (20, 0), "source": (19, 0), "x": (14, 1), "y": (15, 1)},
+         title="First frame on backdrop", pos=(1150, 700))
+    node(22, "ImageCompositeMasked", [0, 0, False], {"destination": (26, 0), "source": (19, 0), "x": (14, 1), "y": (15, 1)},
          [("IMAGE", "IMAGE")], widget_links=["x", "y"], api_widgets={"resize_source": False},
-         title="Last frame on white", pos=(1150, 900))
+         title="Last frame on backdrop", pos=(1150, 900))
     before = "A 2D pixel art game sprite animation:"
     after = ("The camera is completely still, the character stays in the centre of the frame at the same size, and "
              "the plain background never changes. Crisp blocky pixel art with dark outlines, flat colours, "
@@ -487,16 +504,17 @@ def pixel_inbetween():
          api_widgets={"batch_index": 0, "length": 1}, pos=(2400, 400))
     node(50, "ImageListToBatch+", [], {"image": (49, 0)}, [("IMAGE", "IMAGE")], title="The middle frames", pos=(2400, 560))
     node(52, "SpriteFusionPixelSnapper",
-         [256, 1.0, "exact_size", 1, 64, 64, "connected_chroma_key", "#FFFFFF", 48, "majority", "", "uniform"],
-         {"image": (50, 0), "pixel_size": k_float, "exact_width": canvas_w, "exact_height": canvas_h},
+         [256, 1.0, "exact_size", 1, 64, 64, "connected_chroma_key", "auto", 48, "majority", "", "uniform"],
+         {"image": (50, 0), "pixel_size": k_float, "exact_width": canvas_w, "exact_height": canvas_h,
+          "custom_palette": (7, 0)},
          [("image", "IMAGE"), ("grid_width", "INT"), ("grid_height", "INT"), ("mask", "MASK"), ("key_color_used", "STRING")],
-         widget_links=["pixel_size", "exact_width", "exact_height"],
+         widget_links=["pixel_size", "exact_width", "exact_height", "custom_palette"],
          api_widgets={"colors": 256, "output_mode": "exact_size", "output_scale": 1, "transparency": "connected_chroma_key",
-                      "key_color": "#FFFFFF", "key_tolerance": 48, "cell_method": "majority", "custom_palette": "",
-                      "grid_mode": "uniform"},
-         title="Back onto the canvas's pixels (the app puts them on both frames' colours)", pos=(2800, 0))
+                      "key_color": "auto", "key_tolerance": 48, "cell_method": "majority", "grid_mode": "uniform"},
+         title="Back onto the canvas's pixels (uses Palette, else the app puts them on both frames' colours)",
+         pos=(2800, 0))
     node(53, "JoinImageWithAlpha", [], {"image": (52, 0), "alpha": (52, 3)}, [("IMAGE", "IMAGE")],
-         title="White taken out", pos=(3200, 0))
+         title="Background taken out", pos=(3200, 0))
     node(55, "ETN_KritaOutput", [0, 0, "", "animation", False], {"images": (53, 0)}, [],
          api_widgets={"x": 0, "y": 0, "name": "", "batch_mode": "animation", "resize_canvas": False},
          title="Back to the app, as middle frames", pos=(3600, 0))

@@ -445,6 +445,68 @@ fn nearest(c: [u8; 3], colours: &[[u8; 3]]) -> [u8; 3] {
     colours.iter().min_by_key(|o| distance(o)).copied().unwrap_or(c)
 }
 
+/// High-contrast chroma-key backdrops tried in order when a sprite has near-white pixels.
+const KEY_BACKDROPS: [[u8; 3]; 6] = [
+    [0, 255, 0],
+    [255, 0, 255],
+    [0, 255, 255],
+    [255, 255, 0],
+    [255, 0, 0],
+    [0, 0, 255],
+];
+
+/// Squared Euclidean RGB distance between two colours.
+fn rgb_dist_sq(a: [u8; 3], b: [u8; 3]) -> u32 {
+    let d = |x: u8, y: u8| {
+        let diff = i32::from(x) - i32::from(y);
+        (diff * diff) as u32
+    };
+    d(a[0], b[0]) + d(a[1], b[1]) + d(a[2], b[2])
+}
+
+/// Picks a solid chroma-key backdrop colour for animating pixel-art `frames` (straight-alpha RGBA)
+/// while also staying clear of any extra `palette` colours. Returns white (`[255, 255, 255]`) when
+/// no opaque pixel or palette colour is near white; otherwise picks the first chroma-key colour
+/// well clear of every colour used (or whichever is farthest overall).
+pub fn backdrop_colour(frames: &[&[u8]], palette: &[[u8; 3]]) -> [u8; 3] {
+    const WHITE: [u8; 3] = [255, 255, 255];
+    const SAFE_WHITE_SQ: u32 = 72 * 72;
+    const CLEAR_KEY_SQ: u32 = 128 * 128;
+
+    let min_dist_sq = |candidate: [u8; 3]| -> u32 {
+        let mut best = u32::MAX;
+        for &frame in frames {
+            for px in frame.as_chunks::<4>().0 {
+                if px[3] >= 128 {
+                    let dist = rgb_dist_sq(candidate, [px[0], px[1], px[2]]);
+                    if dist < best {
+                        best = dist;
+                    }
+                }
+            }
+        }
+        for &c in palette {
+            let dist = rgb_dist_sq(candidate, c);
+            if dist < best {
+                best = dist;
+            }
+        }
+        best
+    };
+
+    if min_dist_sq(WHITE) >= SAFE_WHITE_SQ {
+        return WHITE;
+    }
+    if let Some(clear) = KEY_BACKDROPS.into_iter().find(|&c| min_dist_sq(c) >= CLEAR_KEY_SQ) {
+        return clear;
+    }
+    KEY_BACKDROPS
+        .into_iter()
+        .chain(std::iter::once(WHITE))
+        .max_by_key(|&c| min_dist_sq(c))
+        .unwrap_or([0, 255, 0])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -639,5 +701,26 @@ mod tests {
         assert_eq!(steady_between(&mut frame, &first, &last, 5, 1), 2);
         assert_eq!(&frame[..8], &[grey, grey].concat()[..]);
         assert_eq!(&frame[8..], &[off, off, off].concat()[..]);
+    }
+
+    #[test]
+    fn backdrop_colour_stays_white_until_white_is_used_then_avoids_sprite_colours() {
+        let orange = [230u8, 120, 40, 255];
+        let white = [255u8, 255, 255, 255];
+        let green = [20u8, 220, 30, 255];
+        let clear = [255u8, 255, 255, 0];
+        // non-white sprite (plus transparent white pixels ignored): keeps white
+        let f_orange = [orange, clear].concat();
+        assert_eq!(backdrop_colour(&[&f_orange], &[]), [255, 255, 255]);
+        // white sprite: switches to chroma green
+        let f_white = [white, orange].concat();
+        assert_eq!(backdrop_colour(&[&f_white], &[]), [0, 255, 0]);
+        // white + green across two frames: skips green, picks magenta
+        let f_green = [green, clear].concat();
+        assert_eq!(backdrop_colour(&[&f_white, &f_green], &[]), [255, 0, 255]);
+        // white + green + magenta (via palette): skips both, picks cyan
+        assert_eq!(backdrop_colour(&[&f_white, &f_green], &[[240, 20, 235]]), [0, 255, 255]);
+        // palette containing white triggers chroma key even if frame has no white
+        assert_eq!(backdrop_colour(&[&f_orange], &[[250, 250, 250]]), [0, 255, 0]);
     }
 }

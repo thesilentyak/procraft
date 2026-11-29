@@ -711,15 +711,21 @@ impl CanvasSession {
 /// The most colours a pixel art picture may have for an animation's frames to be put on them.
 pub(crate) const MOST_SNAPPED_COLOURS: usize = 4096;
 
-/// A straight-alpha RGBA picture laid over white, solid.
-pub(crate) fn on_white(rgba: &mut [u8]) {
+/// A straight-alpha RGBA picture laid over `bg`, solid.
+pub(crate) fn on_colour(rgba: &mut [u8], bg: [u8; 3]) {
     for px in rgba.as_chunks_mut::<4>().0 {
         let a = u16::from(px[3]);
-        for c in px.iter_mut().take(3) {
-            *c = ((u16::from(*c) * a + 255 * (255 - a) + 127) / 255) as u8;
+        let inv = 255 - a;
+        for (c, &b) in px.iter_mut().take(3).zip(bg.iter()) {
+            *c = ((u16::from(*c) * a + u16::from(b) * inv + 127) / 255) as u8;
         }
         px[3] = 255;
     }
+}
+
+/// A straight-alpha RGBA picture laid over white, solid.
+pub(crate) fn on_white(rgba: &mut [u8]) {
+    on_colour(rgba, [255, 255, 255]);
 }
 
 /// `text` as a server address (`host:port`, port 8188 if none given); none if it isn't one.

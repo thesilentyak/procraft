@@ -56,10 +56,14 @@ downloads) and standard Krita marker nodes (`ETN_KritaCanvas`, `ETN_KritaImageLa
   - `ETN_Parameter` **"Prompt"** (positive prompt, default `""`).
   - `ETN_Parameter` **"Frames"** (integer, 1–20, default `6`).
   - `ETN_Parameter` **"Seconds"** (number, 0.9–5.0, default `1.6`).
+  - `ETN_Parameter` **"Palette"** (text, default `""`, folded under *More*): optional comma-separated
+    hex colours (`#rrggbb, …`) wired to `SpriteFusionPixelSnapper.custom_palette`.
 - **Blow-up & video:**
   - Both First frame and Last frame are scaled up with `ImageScale` (`nearest-exact`, using exact
     `w * k × h * k` rather than `ImageScaleBy` which caps at `8.0`) by the same whole factor `k`
-    targeting `8 × max(w, h)` within `768..1280` pixels, centred on white padded to multiples of 32.
+    targeting `8 × max(w, h)` within `768..1280` pixels, centred on a backdrop video frame sampled
+    from the sprite's corner pixel (`ImageCrop(1, 1, 0, 0)` → `ImageScale`), padded to multiples of
+    32.
   - Fed into `MiniMaxH3ImageToVideo` (`first_frame` and `last_frame`) with its 8-step LoRA and
     video length `17k + 5` (at 24 fps, 39 frames at 1.6 s).
   - Prompt wrapped in crisp pixel-art motion phrasing (stationary camera, same character size, plain
@@ -75,8 +79,9 @@ downloads) and standard Krita marker nodes (`ETN_KritaCanvas`, `ETN_KritaImageLa
   - Produces the exact requested middle-frame count (e.g. 6 frames out of 22 picks indices
     `3, 6, 9, 12, 15, 18` — even gaps from both endpoints).
 - **Back to pixels:**
-  - `SpriteFusionPixelSnapper` at cell size `k`, exact canvas size, `#FFFFFF` connected chroma key
-    → `JoinImageWithAlpha` → `ETN_KritaOutput` (`batch_mode: "animation"`).
+  - `SpriteFusionPixelSnapper` at cell size `k`, exact canvas size, `key_color = "auto"` connected
+    chroma key, optional `custom_palette` → `JoinImageWithAlpha` → `ETN_KritaOutput`
+    (`batch_mode: "animation"`).
 
 ### B2. `ProCraft - In-between (MiniMax H3)` (regular 2D art)
 

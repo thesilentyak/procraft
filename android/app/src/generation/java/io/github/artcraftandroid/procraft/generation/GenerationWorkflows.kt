@@ -317,7 +317,48 @@ internal object Workflows {
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }), modifier = Modifier.fillMaxWidth())
                 }
             }
-            ParameterKind.TEXT -> Field(p.name, value, KeyboardType.Text, set)
+            ParameterKind.TEXT -> if (p.name.trim().equals("palette", true) && vm.pixelArtOpen) {
+                PaletteField(vm, p.name, value, set)
+            } else {
+                Field(p.name, value, KeyboardType.Text, set)
+            }
+        }
+    }
+
+    @Composable
+    private fun PaletteField(vm: CanvasViewModel, name: String, value: String, set: (String) -> Unit) {
+        val focus = LocalFocusManager.current
+        val palette = vm.pixelPalette
+        Column {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(RowFill).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, color = Ink, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                Box(Modifier.width(170.dp), contentAlignment = Alignment.CenterEnd) {
+                    if (value.isEmpty()) Text("Auto", color = Pc.Disabled, fontSize = 14.sp, maxLines = 1)
+                    BasicTextField(value, set, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(color = Ink, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End), cursorBrush = SolidColor(Pc.Accent),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+                }
+            }
+            if (palette.isNotEmpty() || value.isNotBlank()) {
+                Row(Modifier.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (palette.isNotEmpty()) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(10.dp)).background(Pc.Accent.copy(alpha = 0.16f)).tap {
+                                focus.clearFocus()
+                                set(palette.joinToString(", ") { "#%06x".format(java.util.Locale.ROOT, it and 0xFFFFFF) })
+                            }.padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text("Canvas palette (${palette.size})", color = Pc.Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                    if (value.isNotBlank()) {
+                        Text("Clear", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp).tap {
+                            focus.clearFocus()
+                            set("")
+                        }.padding(vertical = 5.dp))
+                    }
+                }
+            }
         }
     }
 

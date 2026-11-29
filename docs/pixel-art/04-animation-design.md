@@ -170,3 +170,13 @@ Built 2026-11-27 (`crates/engine/src/animation.rs`'s tags, `crates/core/src/anim
   only ×6).
 - 2026-11-26: the workflow sees the sprite on white; a sprite that is mostly white may lose parts
   where it touches the edge (said in the starter's note; a colour choice can come if it's needed).
+- 2026-11-28: added an optional `Palette` field (under *More*) wired to
+  `SpriteFusionPixelSnapper.custom_palette` (and a one-tap **Canvas palette** button next to any
+  `Palette` field in Generate); when `Palette` is filled in, ProCraft snaps frames to those hex
+  colours instead of the original sprite's colours and skips steadying. Also switched pixel-art
+  animation backdrops from hardcoded white to automatic chroma-key selection
+  (`pixel::backdrop_colour` — white unless the sprite or `Palette` uses near-white, otherwise the
+  first clear colour from green/magenta/cyan/yellow/red/blue), paired with corner-sampled padding
+  and `key_color = "auto"` in the starter, so pure white sprites survive intact; upgraded
+  `ImageScaleBy` to `ImageScale` so small sprites (≤ 64 px) never hit ComfyUI's `scale_by <= 8.0`
+  cap.
