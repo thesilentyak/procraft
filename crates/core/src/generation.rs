@@ -2079,6 +2079,8 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
         let same_size =
             |p: &Picture| (p.width, p.height) == (picture.width, picture.height) && (area.x0, area.y0) == (0, 0);
         if let (Some(backdrop), Some(colours)) = (run.backdrop, &run.colours) {
+            // the model sometimes lets the backdrop drift mid-clip: key each frame with its own
+            let backdrop = procraft_engine::pixel::backdrop_left_in(&picture.rgba).unwrap_or(backdrop);
             procraft_engine::pixel::key_backdrop(&mut picture.rgba, backdrop, colours);
         }
         if let Some(reference) = run.reference.as_deref().filter(|r| same_size(r)) {

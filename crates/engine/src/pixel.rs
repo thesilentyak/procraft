@@ -706,6 +706,29 @@ pub fn key_backdrop(frame: &mut [u8], backdrop: [u8; 3], colours: &[[u8; 3]]) ->
     cleared
 }
 
+/// The backdrop colour a frame really came back on, read from the pixels the snapper already
+/// cleared (it keeps their colour under a zero alpha): the video model sometimes lets the backdrop
+/// drift mid-clip (blue to cyan, orange, yellow…), and pockets of the drifted colour must be
+/// keyed with it, not with the colour that was sent. `None` when too little is clear, or the
+/// clear pixels kept no colour.
+pub fn backdrop_left_in(frame: &[u8]) -> Option<[u8; 3]> {
+    let mut buckets = std::collections::HashMap::<[u8; 3], (u32, [u32; 3])>::new();
+    let mut clear = 0u32;
+    for px in frame.as_chunks::<4>().0 {
+        if px[3] >= 128 || px[..3] == [0, 0, 0] {
+            continue;
+        }
+        clear += 1;
+        let entry = buckets.entry([px[0] >> 4, px[1] >> 4, px[2] >> 4]).or_insert((0, [0; 3]));
+        entry.0 += 1;
+        for (sum, &c) in entry.1.iter_mut().zip(&px[..3]) {
+            *sum += u32::from(c);
+        }
+    }
+    let (count, sums) = buckets.into_values().max_by_key(|(count, _)| *count)?;
+    (count >= 16 && count * 4 >= clear).then(|| sums.map(|s| (s / count) as u8))
+}
+
 /// Clears solid areas of `frame` (`width × height`) that touch its edge and lie mostly more than
 /// 3 pixels from anything solid in `reference`: a floor or a shadow strip the video model drew,
 /// which the sprite never had. Returns how many pixels were cleared.
@@ -1021,6 +1044,26 @@ mod tests {
             [white, olive, dark, orange].iter().map(|p| rgb_dist_sq(c, [p[0], p[1], p[2]])).min().unwrap_or(0)
         };
         assert!(KEY_BACKDROPS.iter().all(|&c| nearest(c) <= nearest(picked)));
+    }
+
+    #[test]
+    fn a_drifted_backdrop_is_read_from_what_the_snapper_cleared() {
+        // 40 cleared pixels that kept the drifted orange, 10 that kept nothing, 30 solid
+        let mut frame = Vec::new();
+        for i in 0..40u8 {
+            frame.extend_from_slice(&[250, 90 + i % 3, 4, 0]);
+        }
+        frame.extend_from_slice(&[0; 40]);
+        for _ in 0..30 {
+            frame.extend_from_slice(&[120, 150, 60, 255]);
+        }
+        assert_eq!(backdrop_left_in(&frame), Some([250, 90, 4]));
+        // nothing kept its colour: no answer
+        assert_eq!(backdrop_left_in(&[0; 400]), None);
+        // the orange pocket the snapper left solid goes; the goblin's green stays
+        let mut pocket = vec![251, 92, 5, 255, 120, 150, 60, 255];
+        key_backdrop(&mut pocket, [250, 90, 4], &[[120, 150, 60], [90, 50, 30]]);
+        assert_eq!(pocket, [0, 0, 0, 0, 120, 150, 60, 255]);
     }
 
     #[test]

@@ -206,3 +206,12 @@ Built 2026-11-27 (`crates/engine/src/animation.rs`'s tags, `crates/core/src/anim
   A head the model itself moves by several pixels can't be told from wanted motion by any
   clean-up: **Keep still** (an area painted before Animate with AI kept exactly the sprite's) is
   the next thing to design.
+- 2026-11-29, later (the dizzy goblin: brown and green fills under the bow in 2 runs of 4): the
+  video model sometimes lets the backdrop drift mid-clip (blue in the first frames, then cyan,
+  orange, yellow, green; replayed on ComfyUI with the same seeds, 2 of 5 runs did it). The Pixel
+  Snapper keys each frame's own backdrop where it touches the edge, but `key_backdrop` was still
+  keying the pockets with the colour that was sent, so orange pockets were snapped to brown and
+  green ones to the goblin's green. Now each frame is keyed with its own backdrop,
+  `pixel::backdrop_left_in`: the colour the snapper's cleared pixels kept under their zero alpha
+  (falling back to the colour sent). On the replays every pocket went and the steadying is
+  untouched.
