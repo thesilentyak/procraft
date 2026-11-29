@@ -2075,7 +2075,7 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
         {
             match run.reference_end.as_deref() {
                 Some(end) if (end.width, end.height) == (picture.width, picture.height) => {
-                    procraft_engine::pixel::steady_between(
+                    procraft_engine::pixel::steady_wobble(
                         &mut picture.rgba,
                         &reference.rgba,
                         &end.rgba,
@@ -2084,7 +2084,19 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
                     );
                 }
                 _ => {
-                    procraft_engine::pixel::steady(&mut picture.rgba, &reference.rgba, picture.width, picture.height);
+                    procraft_engine::pixel::align_to(
+                        &mut picture.rgba,
+                        &reference.rgba,
+                        picture.width,
+                        picture.height,
+                    );
+                    procraft_engine::pixel::steady_wobble(
+                        &mut picture.rgba,
+                        &reference.rgba,
+                        &reference.rgba,
+                        picture.width,
+                        picture.height,
+                    );
                 }
             }
         }

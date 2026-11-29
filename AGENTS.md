@@ -235,7 +235,9 @@ Package `io.github.hekel1989.procraftdiffusion.debug` (the old ProCraft debug ap
   chroma-key backdrops (`pixel::backdrop_colour` + `key_color = "auto"` + corner-sampled padding);
   on pixel-art canvases, every workflow's `Palette` row uses a unified **Auto | Paste | Off**
   picker (`PaletteMode`: Auto = sprite's colours, default for animations; Paste = hex box +
-  **Canvas palette** chip; Off = free colours, default for still images).
+  **Canvas palette** chip; Off = free colours, default for still images), and animation frames are
+  automatically stabilized with `pixel::align_to` (single-sprite loops) and `pixel::steady_wobble`
+  (±1 px micro-wobble lock, active in both Auto and Off).
 
 ## Working with DeepSeek (optional)
 

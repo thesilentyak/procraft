@@ -438,7 +438,7 @@ impl Generation {
             let last_raw = last_name.and_then(|n| raw_layers.get(n)).cloned();
             if pixel_art {
                 match palette_mode {
-                    PaletteMode::Off => (None, None, None, insert_after),
+                    PaletteMode::Off => (None, first_raw, last_raw, insert_after),
                     PaletteMode::Paste => (active_paste, None, None, insert_after),
                     PaletteMode::Auto => {
                         let colours = match (&first_raw, &last_raw) {
@@ -458,7 +458,7 @@ impl Generation {
             }
         } else if is_animation && pixel_art {
             match palette_mode {
-                PaletteMode::Off => (None, None, None, None),
+                PaletteMode::Off => (None, canvas.reference, None, None),
                 PaletteMode::Paste => (active_paste, None, None, None),
                 PaletteMode::Auto => (canvas.colours, canvas.reference, None, None),
             }

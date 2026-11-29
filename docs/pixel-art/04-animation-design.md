@@ -183,3 +183,8 @@ Built 2026-11-27 (`crates/engine/src/animation.rs`'s tags, `crates/core/src/anim
   sprite's colours to still-image workflows like `Pixel art edit`), `Paste` shows the hex input +
   **Canvas palette (N)** chip + **Clear**, and `Off` disables palette locking completely (default
   for still-image workflows; lets video animations freely introduce new colours like magic effects).
+- 2026-11-29: upgraded animation stabilization with `pixel::align_to` (±2 px rigid-shift alignment
+  for single-sprite loops when it cuts error by ≥ 8%) and `pixel::steady_wobble` (5×5 local
+  ±1 px wobble lock with center guard, active in both `Auto` and `Off` palette modes), fixing
+  1-pixel whole-body pops and lower-half vertical stretch jitter from video decoding while keeping
+  moving parts and new effects intact.

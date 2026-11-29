@@ -435,6 +435,169 @@ pub fn steady_between(frame: &mut [u8], first: &[u8], last: &[u8], width: u32, h
     put_back
 }
 
+/// Reads straight-alpha pixel `i` from `rgba`, or clear if out of bounds.
+fn rgba_at(rgba: &[u8], i: usize) -> [u8; 4] {
+    rgba.get(i * 4..i * 4 + 4).and_then(|p| p.try_into().ok()).unwrap_or([0; 4])
+}
+
+/// Reads straight-alpha pixel `(x, y)` from `rgba` (`w × h`), or clear if out of bounds.
+fn rgba_xy(rgba: &[u8], w: usize, h: usize, x: isize, y: isize) -> [u8; 4] {
+    if x < 0 || y < 0 || x >= w as isize || y >= h as isize {
+        return [0; 4];
+    }
+    rgba_at(rgba, y as usize * w + x as usize)
+}
+
+/// Slides `frame` by a small whole-pixel offset `(dx, dy)` in `-2..=2` if doing so meaningfully
+/// lowers its total colour/alpha difference from `reference` (at least 8% better than staying put),
+/// undoing whole-sprite 1–2 px pops from video decoding. Newly exposed border pixels become clear.
+/// Returns the applied `(dx, dy)`.
+pub fn align_to(frame: &mut [u8], reference: &[u8], width: u32, height: u32) -> (i32, i32) {
+    let (w, h) = (width as usize, height as usize);
+    if w == 0 || h == 0 || frame.len() != w * h * 4 || reference.len() != frame.len() {
+        return (0, 0);
+    }
+    let score_shift = |dx: isize, dy: isize| -> u64 {
+        let mut total = 0u64;
+        for y in 0..h {
+            for x in 0..w {
+                let a = rgba_xy(frame, w, h, x as isize - dx, y as isize - dy);
+                let b = rgba_at(reference, y * w + x);
+                total += u64::from(apart(a, b));
+            }
+        }
+        total
+    };
+    let zero_score = score_shift(0, 0);
+    if zero_score == 0 {
+        return (0, 0);
+    }
+    let mut best_score = zero_score;
+    let mut best = (0isize, 0isize);
+    for dy in -2..=2 {
+        for dx in -2..=2 {
+            if dx == 0 && dy == 0 {
+                continue;
+            }
+            let sc = score_shift(dx, dy);
+            if sc < best_score && sc.saturating_mul(100) < zero_score.saturating_mul(92) {
+                best_score = sc;
+                best = (dx, dy);
+            }
+        }
+    }
+    let (bdx, bdy) = best;
+    if bdx == 0 && bdy == 0 {
+        return (0, 0);
+    }
+    let src = frame.to_vec();
+    for y in 0..h {
+        for x in 0..w {
+            let px = rgba_xy(&src, w, h, x as isize - bdx, y as isize - bdy);
+            let i = (y * w + x) * 4;
+            if let Some(dst) = frame.get_mut(i..i + 4) {
+                dst.copy_from_slice(&px);
+            }
+        }
+    }
+    (bdx as i32, bdy as i32)
+}
+
+/// Steadies an animation frame against `first` and `last` (pass `first` twice for a single-sprite
+/// loop), locking down both tiny shading jitter and 1-pixel micro-wobble (e.g. a leg or outline
+/// popping 1 pixel left/down due to video scaling): wherever `first` and `last` agree in a 3×3
+/// neighbourhood and a 5×5 patch of `frame` shifted by at most ±1 pixel matches `first` closely,
+/// `first`'s exact pixel is put back, while genuinely moving parts and new effects pass through
+/// untouched. Returns how many pixels were put back.
+pub fn steady_wobble(frame: &mut [u8], first: &[u8], last: &[u8], width: u32, height: u32) -> usize {
+    let (w, h) = (width as usize, height as usize);
+    if w == 0 || h == 0 || frame.len() != w * h * 4 || first.len() != frame.len() || last.len() != frame.len() {
+        return 0;
+    }
+    let count = w * h;
+    let endpoint_diff: Vec<u32> = (0..count).map(|i| apart(rgba_at(first, i), rgba_at(last, i))).collect();
+    let mut still_between = vec![false; count];
+    for y in 0..h {
+        for x in 0..w {
+            let around = (y.saturating_sub(1)..(y + 2).min(h))
+                .flat_map(|ny| (x.saturating_sub(1)..(x + 2).min(w)).map(move |nx| ny * w + nx))
+                .map(|i| endpoint_diff.get(i).copied().unwrap_or(255))
+                .max()
+                .unwrap_or(255);
+            if let Some(slot) = still_between.get_mut(y * w + x) {
+                *slot = around < STEADY_WITHIN;
+            }
+        }
+    }
+    let mut wobble = vec![false; count];
+    let mut ap = vec![0u32; count];
+    let mut horiz = vec![0u32; count];
+    let limit = STEADY_WITHIN * 25;
+    let max_x = (w - 1) as isize;
+    let max_y = (h - 1) as isize;
+    for dy in -1isize..=1 {
+        for dx in -1isize..=1 {
+            for y in 0..h {
+                for x in 0..w {
+                    let i = y * w + x;
+                    let a = rgba_xy(frame, w, h, x as isize - dx, y as isize - dy);
+                    let b = rgba_at(first, i);
+                    if let Some(slot) = ap.get_mut(i) {
+                        *slot = apart(a, b);
+                    }
+                }
+            }
+            for y in 0..h {
+                let row = y * w;
+                for x in 0..w {
+                    let mut sum = 0u32;
+                    for kx in -2isize..=2 {
+                        let cx = (x as isize + kx).clamp(0, max_x) as usize;
+                        sum += ap.get(row + cx).copied().unwrap_or(255);
+                    }
+                    if let Some(slot) = horiz.get_mut(row + x) {
+                        *slot = sum;
+                    }
+                }
+            }
+            for y in 0..h {
+                for x in 0..w {
+                    let i = y * w + x;
+                    if !still_between.get(i).copied().unwrap_or(false) || wobble.get(i).copied().unwrap_or(false) {
+                        continue;
+                    }
+                    if ap.get(i).copied().unwrap_or(255) >= 36 {
+                        continue;
+                    }
+                    let mut sum = 0u32;
+                    for ky in -2isize..=2 {
+                        let cy = (y as isize + ky).clamp(0, max_y) as usize;
+                        sum += horiz.get(cy * w + x).copied().unwrap_or(255 * 5);
+                    }
+                    if sum < limit
+                        && let Some(slot) = wobble.get_mut(i)
+                    {
+                        *slot = true;
+                    }
+                }
+            }
+        }
+    }
+    let mut put_back = 0;
+    for (i, &lock) in wobble.iter().enumerate() {
+        if !lock {
+            continue;
+        }
+        let r = rgba_at(first, i);
+        let back = if r[3] >= 128 { [r[0], r[1], r[2], 255] } else { [0; 4] };
+        if let Some(px) = frame.get_mut(i * 4..i * 4 + 4) {
+            px.copy_from_slice(&back);
+            put_back += 1;
+        }
+    }
+    put_back
+}
+
 /// The colour of `colours` nearest `c`.
 fn nearest(c: [u8; 3], colours: &[[u8; 3]]) -> [u8; 3] {
     let distance = |o: &[u8; 3]| {
@@ -722,5 +885,52 @@ mod tests {
         assert_eq!(backdrop_colour(&[&f_white, &f_green], &[[240, 20, 235]]), [0, 255, 255]);
         // palette containing white triggers chroma key even if frame has no white
         assert_eq!(backdrop_colour(&[&f_orange], &[[250, 250, 250]]), [0, 255, 0]);
+    }
+
+    #[test]
+    fn align_to_slides_back_a_one_pixel_pop() {
+        let (w, h) = (8, 8);
+        let mut reference = vec![0u8; w * h * 4];
+        let mut shifted = vec![0u8; w * h * 4];
+        for y in 2..6 {
+            for x in 3..6 {
+                reference[(y * w + x) * 4..(y * w + x) * 4 + 4].copy_from_slice(&[80, 180, 60, 255]);
+                // frame popped 1 px left (x - 1)
+                shifted[(y * w + (x - 1)) * 4..(y * w + (x - 1)) * 4 + 4].copy_from_slice(&[80, 180, 60, 255]);
+            }
+        }
+        let delta = align_to(&mut shifted, &reference, w as u32, h as u32);
+        assert_eq!(delta, (1, 0));
+        assert_eq!(shifted, reference);
+    }
+
+    #[test]
+    fn steady_wobble_locks_shifted_body_and_keeps_new_effect() {
+        let (w, h) = (12, 12);
+        let mut reference = vec![0u8; w * h * 4];
+        for y in 2..10 {
+            for x in 2..10 {
+                reference[(y * w + x) * 4..(y * w + x) * 4 + 4].copy_from_slice(&[60, 160, 50, 255]);
+            }
+        }
+        // bottom half shifted 1 px down, plus a bright white 3×3 flash in the middle
+        let mut frame = reference.clone();
+        for y in (6..11).rev() {
+            for x in 2..10 {
+                let src = ((y - 1) * w + x) * 4;
+                let dst = (y * w + x) * 4;
+                let px = [reference[src], reference[src + 1], reference[src + 2], reference[src + 3]];
+                frame[dst..dst + 4].copy_from_slice(&px);
+            }
+        }
+        for y in 3..6 {
+            for x in 4..7 {
+                frame[(y * w + x) * 4..(y * w + x) * 4 + 4].copy_from_slice(&[255, 255, 255, 255]);
+            }
+        }
+        steady_wobble(&mut frame, &reference, &reference, w as u32, h as u32);
+        // the shifted bottom edge (y=10) snapped back to clear, while the white flash center survived
+        assert_eq!(&frame[(10 * w + 5) * 4..(10 * w + 5) * 4 + 4], &[0, 0, 0, 0]);
+        assert_eq!(&frame[(4 * w + 5) * 4..(4 * w + 5) * 4 + 4], &[255, 255, 255, 255]);
     }
 }
