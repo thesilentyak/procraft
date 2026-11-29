@@ -374,11 +374,10 @@ impl Generation {
         let active_paste = if palette_mode == PaletteMode::Paste { pasted_pal } else { None };
         // pixel-art animations flatten onto an auto-picked backdrop colour (white unless the sprite
         // or Palette has near-white, in which case a chroma-key colour clear of every frame)
+        let mut backdrop = None;
         if is_animation && pixel_art {
             let mut frames: Vec<&[u8]> = Vec::new();
-            if !is_inbetween
-                && let Some(reference) = canvas.reference.as_ref()
-            {
+            if !is_inbetween && let Some(reference) = canvas.reference.as_ref() {
                 frames.push(&reference.rgba);
             }
             for param in params.iter().filter(|p| p.kind == ParamKind::ImageLayer) {
@@ -387,6 +386,7 @@ impl Generation {
                 }
             }
             let bg = procraft_engine::pixel::backdrop_colour(&frames, active_paste.as_deref().unwrap_or(&[]));
+            backdrop = Some(bg);
             if let Some(reference) = canvas.reference.as_ref() {
                 let mut pic = reference.clone();
                 crate::generation::on_colour(&mut pic.rgba, bg);
@@ -479,7 +479,7 @@ impl Generation {
         };
         let id =
             self.start_run(session, area, mask, name, canvas.from_srgb, move |worker| worker.submit_workflow(request))?;
-        self.keep_run_reference(session, colours, reference, reference_end, insert_after);
+        self.keep_run_reference(session, colours, reference, reference_end, insert_after, backdrop);
         Ok(id)
     }
 }
@@ -573,12 +573,7 @@ fn custom_palette(params: &[Param], values: &BTreeMap<String, ParamValue>) -> Op
     if parsed.is_empty() {
         return None;
     }
-    Some(
-        parsed
-            .into_iter()
-            .map(|c| [((c >> 16) & 0xFF) as u8, ((c >> 8) & 0xFF) as u8, (c & 0xFF) as u8])
-            .collect(),
-    )
+    Some(parsed.into_iter().map(|c| [((c >> 16) & 0xFF) as u8, ((c >> 8) & 0xFF) as u8, (c & 0xFF) as u8]).collect())
 }
 
 /// Formats up to [`procraft_engine::pixel::MOST_COLOURS`] RGB colours as `"#rrggbb, …"`;

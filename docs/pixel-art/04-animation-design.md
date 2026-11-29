@@ -188,3 +188,21 @@ Built 2026-11-27 (`crates/engine/src/animation.rs`'s tags, `crates/core/src/anim
   ±1 px wobble lock with center guard, active in both `Auto` and `Off` palette modes), fixing
   1-pixel whole-body pops and lower-half vertical stretch jitter from video decoding while keeping
   moving parts and new effects intact.
+- 2026-11-29, the clean-up (the user's goblin archer: blotches of colour added, pixels lost): the
+  Pixel Snapper only keys the backdrop where it touches the edge, so pockets of it trapped between
+  limbs, and the shadow the model casts on it, came back solid and were snapped to the sprite's
+  nearest colour (a skin-coloured blotch between the legs, a brown bar under the feet, white
+  blobs). And the backdrop picker took the first key colour far enough off, green for a green
+  goblin. Now: the backdrop is the key colour farthest from the sprite's colours (magenta for the
+  goblin); the run keeps it; and an animation's frames go, in order, through `key_backdrop` (every
+  pixel nearer the backdrop's family, its shades and its tints, than any sprite colour goes
+  clear: pockets, shadows and blends too; the family keeps clear of the sprite's colours),
+  `clear_strays_at_edge` (an area stuck to the frame's edge, mostly more than 3 pixels from the
+  sprite: a floor the model drew), `snap_to`, the steadying above (unchanged: it's what holds a
+  head still), and `mend` (a clear pixel the sprite has solid, 7 of whose 8 neighbours match it,
+  is put back: a bowstring broken by the snapping). The starters ask for "soft even shadowless
+  lighting on a solid flat backdrop, no floor, no ground and no shadow" (H3Anim's wording). Tried
+  on the goblin's run: the blotches gone, the head as steady as before or steadier in every frame.
+  A head the model itself moves by several pixels can't be told from wanted motion by any
+  clean-up: **Keep still** (an area painted before Animate with AI kept exactly the sprite's) is
+  the next thing to design.

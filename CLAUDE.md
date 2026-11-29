@@ -237,7 +237,11 @@ Package `io.github.hekel1989.procraftdiffusion.debug` (the old ProCraft debug ap
   picker (`PaletteMode`: Auto = sprite's colours, default for animations; Paste = hex box +
   **Canvas palette** chip; Off = free colours, default for still images), and animation frames are
   automatically stabilized with `pixel::align_to` (single-sprite loops) and `pixel::steady_wobble`
-  (±1 px micro-wobble lock, active in both Auto and Off).
+  (±1 px micro-wobble lock, active in both Auto and Off). 2026-11-29: the backdrop is the key
+  colour farthest from the sprite's, and frames are first cleared of the backdrop's whole family
+  (pockets, shadows, blends: `pixel::key_backdrop`) and of strays stuck to the edge, then snapped
+  and steadied, then mended (`pixel::mend`); see 04-animation-design's tuning notes. Next to
+  design: Keep still.
 
 ## Working with DeepSeek (optional)
 

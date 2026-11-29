@@ -6,7 +6,7 @@ video model on the user's PC, and the generated middle frames land right between
 animation. Works on pixel art canvases (snapped back to crisp pixels and the two frames' shared
 colours) and on regular 2D canvases alike.
 
-Status: agreed, tested live on ComfyUI (MiniMax H3, RTX 5070 Ti), and built 2026-11-28 (starters,
+Status: agreed, tested live on ComfyUI (MiniMax H3), and built 2026-11-28 (starters,
 engine, core, Android). Fork-only (uses the generation feature and ComfyUI workflows; nothing here
 touches upstream ProCraft's own files beyond one row in Android's Frame options).
 

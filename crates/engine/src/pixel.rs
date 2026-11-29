@@ -609,14 +609,8 @@ fn nearest(c: [u8; 3], colours: &[[u8; 3]]) -> [u8; 3] {
 }
 
 /// High-contrast chroma-key backdrops tried in order when a sprite has near-white pixels.
-const KEY_BACKDROPS: [[u8; 3]; 6] = [
-    [0, 255, 0],
-    [255, 0, 255],
-    [0, 255, 255],
-    [255, 255, 0],
-    [255, 0, 0],
-    [0, 0, 255],
-];
+const KEY_BACKDROPS: [[u8; 3]; 6] =
+    [[0, 255, 0], [255, 0, 255], [0, 255, 255], [255, 255, 0], [255, 0, 0], [0, 0, 255]];
 
 /// Squared Euclidean RGB distance between two colours.
 fn rgb_dist_sq(a: [u8; 3], b: [u8; 3]) -> u32 {
@@ -629,12 +623,11 @@ fn rgb_dist_sq(a: [u8; 3], b: [u8; 3]) -> u32 {
 
 /// Picks a solid chroma-key backdrop colour for animating pixel-art `frames` (straight-alpha RGBA)
 /// while also staying clear of any extra `palette` colours. Returns white (`[255, 255, 255]`) when
-/// no opaque pixel or palette colour is near white; otherwise picks the first chroma-key colour
-/// well clear of every colour used (or whichever is farthest overall).
+/// no opaque pixel or palette colour is near white; otherwise the chroma-key colour farthest from
+/// every colour used.
 pub fn backdrop_colour(frames: &[&[u8]], palette: &[[u8; 3]]) -> [u8; 3] {
     const WHITE: [u8; 3] = [255, 255, 255];
     const SAFE_WHITE_SQ: u32 = 72 * 72;
-    const CLEAR_KEY_SQ: u32 = 128 * 128;
 
     let min_dist_sq = |candidate: [u8; 3]| -> u32 {
         let mut best = u32::MAX;
@@ -660,14 +653,155 @@ pub fn backdrop_colour(frames: &[&[u8]], palette: &[[u8; 3]]) -> [u8; 3] {
     if min_dist_sq(WHITE) >= SAFE_WHITE_SQ {
         return WHITE;
     }
-    if let Some(clear) = KEY_BACKDROPS.into_iter().find(|&c| min_dist_sq(c) >= CLEAR_KEY_SQ) {
-        return clear;
+    // the key colour furthest from every colour used, not the first far enough: a green sprite
+    // would pass on green, and the video's blends between its greens and the backdrop would then
+    // be hard to tell from either (the goblin, 2026-11-29); ties go to the earlier
+    KEY_BACKDROPS.into_iter().rev().max_by_key(|&c| min_dist_sq(c)).unwrap_or([0, 255, 0])
+}
+
+/// How far (as `apart` measures) a colour of the backdrop's family must be from every sprite colour.
+const FAMILY_CLEAR_OF: u32 = 40;
+
+/// The backdrop's family: its shades towards black (the shadows a video model gives it) and its
+/// tints towards white (its blends with highlights), keeping only those well clear of every
+/// colour in `colours`, so none of the sprite's own colours can be taken for it.
+fn backdrop_family(backdrop: [u8; 3], colours: &[[u8; 3]]) -> Vec<[u8; 4]> {
+    let mut family = Vec::new();
+    for k in 0..=20_u16 {
+        let shade = backdrop.map(|c| ((u16::from(c) * (3 + 17 * k / 20)) / 20) as u8);
+        let tint = backdrop.map(|c| (u16::from(c) + (255 - u16::from(c)) * 3 * k / 100) as u8);
+        for c in [shade, tint] {
+            let px = [c[0], c[1], c[2], 255];
+            if colours.iter().all(|&s| apart(px, [s[0], s[1], s[2], 255]) > FAMILY_CLEAR_OF) {
+                family.push(px);
+            }
+        }
     }
-    KEY_BACKDROPS
-        .into_iter()
-        .chain(std::iter::once(WHITE))
-        .max_by_key(|&c| min_dist_sq(c))
-        .unwrap_or([0, 255, 0])
+    family
+}
+
+/// Clears every solid pixel of `frame` nearer the backdrop's family than any of the sprite's
+/// `colours`: the backdrop where it touches the edge, and also pockets of it trapped between
+/// limbs, the shadows a video model casts on it, and its blends with highlights. The backdrop
+/// was picked clear of the sprite's colours, so they're safe. Returns how many were cleared.
+pub fn key_backdrop(frame: &mut [u8], backdrop: [u8; 3], colours: &[[u8; 3]]) -> usize {
+    let family = backdrop_family(backdrop, colours);
+    if family.is_empty() || colours.is_empty() {
+        return 0;
+    }
+    let mut cleared = 0;
+    for px in frame.as_chunks_mut::<4>().0 {
+        if px[3] < 128 {
+            continue;
+        }
+        let here = [px[0], px[1], px[2], 255];
+        let near = |list: &mut dyn Iterator<Item = [u8; 4]>| list.map(|c| apart(here, c)).min().unwrap_or(u32::MAX);
+        let to_sprite = near(&mut colours.iter().map(|s| [s[0], s[1], s[2], 255]));
+        let to_backdrop = near(&mut family.iter().copied());
+        if to_backdrop < to_sprite {
+            *px = [0; 4];
+            cleared += 1;
+        }
+    }
+    cleared
+}
+
+/// Clears solid areas of `frame` (`width × height`) that touch its edge and lie mostly more than
+/// 3 pixels from anything solid in `reference`: a floor or a shadow strip the video model drew,
+/// which the sprite never had. Returns how many pixels were cleared.
+pub fn clear_strays_at_edge(frame: &mut [u8], reference: &[u8], width: u32, height: u32) -> usize {
+    let (w, h) = (width as usize, height as usize);
+    if w == 0 || h == 0 || frame.len() != w * h * 4 || reference.len() != frame.len() {
+        return 0;
+    }
+    let solid = |v: &[u8], i: usize| v.get(i * 4 + 3).is_some_and(|&a| a >= 128);
+    // the reference's solid pixels, grown by 3
+    let mut near = vec![false; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            if solid(reference, y * w + x) {
+                for ny in y.saturating_sub(3)..(y + 4).min(h) {
+                    for nx in x.saturating_sub(3)..(x + 4).min(w) {
+                        if let Some(n) = near.get_mut(ny * w + nx) {
+                            *n = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut seen = vec![false; w * h];
+    let mut cleared = 0;
+    for start in 0..w * h {
+        if seen.get(start).copied().unwrap_or(true) || !solid(frame, start) {
+            continue;
+        }
+        let mut region = vec![start];
+        if let Some(s) = seen.get_mut(start) {
+            *s = true;
+        }
+        let mut next = 0;
+        while let Some(&i) = region.get(next) {
+            next += 1;
+            let (x, y) = (i % w, i / w);
+            for ny in y.saturating_sub(1)..(y + 2).min(h) {
+                for nx in x.saturating_sub(1)..(x + 2).min(w) {
+                    let n = ny * w + nx;
+                    if !seen.get(n).copied().unwrap_or(true) && solid(frame, n) {
+                        if let Some(s) = seen.get_mut(n) {
+                            *s = true;
+                        }
+                        region.push(n);
+                    }
+                }
+            }
+        }
+        let at_edge = region.iter().any(|&i| i % w == 0 || i / w == 0 || i % w == w - 1 || i / w == h - 1);
+        let strays = region.iter().filter(|&&i| !near.get(i).copied().unwrap_or(false)).count();
+        if at_edge && strays * 2 > region.len() {
+            for &i in &region {
+                if let Some(px) = frame.get_mut(i * 4..i * 4 + 4) {
+                    px.copy_from_slice(&[0; 4]);
+                }
+            }
+            cleared += region.len();
+        }
+    }
+    cleared
+}
+
+/// Mends small gaps in `frame` against the sprite: a clear pixel that `first` and `last` (the same
+/// picture for a loop) both have solid and alike, at least 7 of whose 8 neighbours match `first`,
+/// gets `first`'s pixel back (a thin line the snapping broke, a speck lost from a still part).
+/// Returns how many were mended.
+pub fn mend(frame: &mut [u8], first: &[u8], last: &[u8], width: u32, height: u32) -> usize {
+    let (w, h) = (width as usize, height as usize);
+    if w < 3 || h < 3 || frame.len() != w * h * 4 || first.len() != frame.len() || last.len() != frame.len() {
+        return 0;
+    }
+    let src = frame.to_vec();
+    let alike = |a: [u8; 4], b: [u8; 4]| (a[3] >= 128) == (b[3] >= 128) && (a[3] < 128 || apart(a, b) < STEADY_WITHIN);
+    let mut mended = 0;
+    for y in 1..h - 1 {
+        for x in 1..w - 1 {
+            let i = y * w + x;
+            let (f, r) = (rgba_at(&src, i), rgba_at(first, i));
+            if f[3] >= 128 || r[3] < 128 || !alike(r, rgba_at(last, i)) {
+                continue;
+            }
+            let matching = (y - 1..=y + 1)
+                .flat_map(|ny| (x - 1..=x + 1).map(move |nx| ny * w + nx))
+                .filter(|&n| n != i && alike(rgba_at(&src, n), rgba_at(first, n)))
+                .count();
+            if matching >= 7
+                && let Some(px) = frame.get_mut(i * 4..i * 4 + 4)
+            {
+                px.copy_from_slice(&[r[0], r[1], r[2], 255]);
+                mended += 1;
+            }
+        }
+    }
+    mended
 }
 
 #[cfg(test)]
@@ -867,24 +1001,101 @@ mod tests {
     }
 
     #[test]
-    fn backdrop_colour_stays_white_until_white_is_used_then_avoids_sprite_colours() {
+    fn backdrop_colour_stays_white_until_white_is_used_then_takes_the_key_colour_furthest_off() {
         let orange = [230u8, 120, 40, 255];
         let white = [255u8, 255, 255, 255];
-        let green = [20u8, 220, 30, 255];
         let clear = [255u8, 255, 255, 0];
         // non-white sprite (plus transparent white pixels ignored): keeps white
         let f_orange = [orange, clear].concat();
         assert_eq!(backdrop_colour(&[&f_orange], &[]), [255, 255, 255]);
-        // white sprite: switches to chroma green
-        let f_white = [white, orange].concat();
-        assert_eq!(backdrop_colour(&[&f_white], &[]), [0, 255, 0]);
-        // white + green across two frames: skips green, picks magenta
-        let f_green = [green, clear].concat();
-        assert_eq!(backdrop_colour(&[&f_white, &f_green], &[]), [255, 0, 255]);
-        // white + green + magenta (via palette): skips both, picks cyan
-        assert_eq!(backdrop_colour(&[&f_white, &f_green], &[[240, 20, 235]]), [0, 255, 255]);
-        // palette containing white triggers chroma key even if frame has no white
-        assert_eq!(backdrop_colour(&[&f_orange], &[[250, 250, 250]]), [0, 255, 0]);
+        // palette containing white turns white away even if the frame has no white
+        assert_ne!(backdrop_colour(&[&f_orange], &[[250, 250, 250]]), [255, 255, 255]);
+        // a green sprite with white (the goblin): not the green it would pass on, but the key
+        // colour furthest from all its colours
+        let olive = [150u8, 170, 60, 255];
+        let dark = [60u8, 70, 30, 255];
+        let goblin = [white, olive, dark, orange].concat();
+        let picked = backdrop_colour(&[&goblin], &[]);
+        assert_ne!(picked, [0, 255, 0]);
+        let nearest = |c: [u8; 3]| {
+            [white, olive, dark, orange].iter().map(|p| rgb_dist_sq(c, [p[0], p[1], p[2]])).min().unwrap_or(0)
+        };
+        assert!(KEY_BACKDROPS.iter().all(|&c| nearest(c) <= nearest(picked)));
+    }
+
+    #[test]
+    fn the_backdrop_s_family_goes_pockets_and_shadows_too_and_the_sprite_s_colours_stay() {
+        let colours = [[150u8, 170, 60], [60, 70, 30], [255, 255, 255]];
+        let magenta = [255u8, 0, 255];
+        // a pocket of backdrop, its shadow, a pale blend, then the sprite's own colours
+        let mut frame = [
+            [255u8, 0, 255, 255],
+            [110, 0, 110, 255],
+            [255, 150, 255, 255],
+            [150, 170, 60, 255],
+            [60, 70, 30, 255],
+            [255, 255, 255, 255],
+            [148, 168, 64, 255],
+        ]
+        .concat();
+        assert_eq!(key_backdrop(&mut frame, magenta, &colours), 3);
+        let solid: Vec<bool> = frame.as_chunks::<4>().0.iter().map(|p| p[3] >= 128).collect();
+        assert_eq!(solid, [false, false, false, true, true, true, true]);
+    }
+
+    #[test]
+    fn a_floor_stuck_to_the_edge_goes_and_a_limb_reaching_it_stays() {
+        let (w, h) = (12_usize, 12_usize);
+        let mut reference = vec![0u8; w * h * 4];
+        let mut frame = vec![0u8; w * h * 4];
+        let put = |v: &mut [u8], x: usize, y: usize| {
+            if let Some(p) = v.get_mut((y * w + x) * 4..(y * w + x) * 4 + 4) {
+                p.copy_from_slice(&[90, 60, 30, 255]);
+            }
+        };
+        // the sprite: a block in the middle reaching down to the bottom edge (a leg)
+        for y in 3..12 {
+            for x in 5..7 {
+                put(&mut reference, x, y);
+                put(&mut frame, x, y);
+            }
+        }
+        // the frame adds a floor strip along the bottom-left, away from the sprite
+        for x in 0..2 {
+            for y in 10..12 {
+                put(&mut frame, x, y);
+            }
+        }
+        assert_eq!(clear_strays_at_edge(&mut frame, &reference, 12, 12), 4);
+        assert_eq!(frame.as_chunks::<4>().0.iter().filter(|p| p[3] >= 128).count(), 18, "the leg stays");
+    }
+
+    #[test]
+    fn a_gap_in_a_still_line_is_mended_and_a_moved_part_is_left() {
+        let (w, h) = (5_usize, 5_usize);
+        let ink = [20u8, 20, 30, 255];
+        let mut first = vec![0u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                if let Some(p) = first.get_mut((y * w + x) * 4..(y * w + x) * 4 + 4) {
+                    p.copy_from_slice(&ink);
+                }
+            }
+        }
+        let mut frame = first.clone();
+        // one pixel lost in the middle: mended
+        if let Some(p) = frame.get_mut((2 * w + 2) * 4..(2 * w + 2) * 4 + 4) {
+            p.copy_from_slice(&[0; 4]);
+        }
+        assert_eq!(mend(&mut frame, &first, &first, 5, 5), 1);
+        assert_eq!(frame, first);
+        // a whole column gone (a part that moved away): not put back
+        for y in 0..h {
+            if let Some(p) = frame.get_mut((y * w + 2) * 4..(y * w + 2) * 4 + 4) {
+                p.copy_from_slice(&[0; 4]);
+            }
+        }
+        assert_eq!(mend(&mut frame, &first, &first, 5, 5), 0);
     }
 
     #[test]

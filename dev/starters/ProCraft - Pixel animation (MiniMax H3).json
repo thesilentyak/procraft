@@ -942,7 +942,7 @@
       },
       "widgets_values": [
         "",
-        "The camera is completely still, the character stays in the centre of the frame at the same size, and the plain background never changes. Crisp blocky pixel art with dark outlines, flat colours, no motion blur.",
+        "The camera is completely still, the character stays in the centre of the frame at the same size, and the plain background never changes: soft even shadowless lighting on a solid flat backdrop, no floor, no ground and no shadow. Crisp blocky pixel art with dark outlines, flat colours, no motion blur.",
         " "
       ],
       "title": "The whole prompt"

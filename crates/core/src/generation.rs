@@ -499,6 +499,9 @@ struct Running {
     reference_end: Option<Arc<Picture>>,
     /// For an in-between animation, the First frame's layer id to insert the middle frames after.
     insert_after: Option<u64>,
+    /// On a pixel art canvas, the colour an animation's frames were laid on for the model: all of
+    /// its family is taken away from the frames that come back.
+    backdrop: Option<[u8; 3]>,
 }
 
 /// What a trace run makes: the kind of lines, and the control layer they go into.
@@ -600,6 +603,7 @@ impl Generation {
             colours: None,
             reference: None,
             reference_end: None,
+            backdrop: None,
             insert_after: None,
         });
         artwork.error = None;
@@ -617,12 +621,14 @@ impl Generation {
         reference: Option<Picture>,
         reference_end: Option<Picture>,
         insert_after: Option<u64>,
+        backdrop: Option<[u8; 3]>,
     ) {
         if let Some(running) = self.artwork_of(session).running.as_mut() {
             running.colours = colours;
             running.reference = reference.map(Arc::new);
             running.reference_end = reference_end.map(Arc::new);
             running.insert_after = insert_after;
+            running.backdrop = backdrop;
         }
     }
 }
@@ -1037,6 +1043,7 @@ impl Generation {
             colours: None,
             reference: None,
             reference_end: None,
+            backdrop: None,
             insert_after: None,
         });
         artwork.error = None;
@@ -1123,6 +1130,7 @@ impl Generation {
             colours: None,
             reference: None,
             reference_end: None,
+            backdrop: None,
             insert_after: None,
         });
         artwork.error = None;
@@ -2062,10 +2070,25 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
         result.picture.resized(area.width(), area.height()).ok()?
     };
     let mut picture = picture;
-    // an animation's frames on the colours of the picture it was made from, and that picture's
-    // own pixels kept wherever they barely changed (for in-betweens, only where First and Last
-    // agree)
+    // an animation's frames: the backdrop taken away (its pockets, shadows and blends too) and
+    // whatever the model stuck to the edge that the sprite never had, then put on the colours of
+    // the picture it was made from, that picture's own pixels kept wherever they barely changed
+    // (for in-betweens, only where First and Last agree), and small gaps mended against it
+    // (docs/pixel-art/04-animation-design.md, the clean-up)
     if result.place.as_ref().is_some_and(|p| p.animation) {
+        let same_size =
+            |p: &Picture| (p.width, p.height) == (picture.width, picture.height) && (area.x0, area.y0) == (0, 0);
+        if let (Some(backdrop), Some(colours)) = (run.backdrop, &run.colours) {
+            procraft_engine::pixel::key_backdrop(&mut picture.rgba, backdrop, colours);
+        }
+        if let Some(reference) = run.reference.as_deref().filter(|r| same_size(r)) {
+            procraft_engine::pixel::clear_strays_at_edge(
+                &mut picture.rgba,
+                &reference.rgba,
+                picture.width,
+                picture.height,
+            );
+        }
         if let Some(colours) = &run.colours {
             procraft_engine::pixel::snap_to(&mut picture.rgba, colours);
         }
@@ -2084,12 +2107,7 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
                     );
                 }
                 _ => {
-                    procraft_engine::pixel::align_to(
-                        &mut picture.rgba,
-                        &reference.rgba,
-                        picture.width,
-                        picture.height,
-                    );
+                    procraft_engine::pixel::align_to(&mut picture.rgba, &reference.rgba, picture.width, picture.height);
                     procraft_engine::pixel::steady_wobble(
                         &mut picture.rgba,
                         &reference.rgba,
@@ -2099,6 +2117,8 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
                     );
                 }
             }
+            let end = run.reference_end.as_deref().filter(|e| same_size(e)).unwrap_or(reference);
+            procraft_engine::pixel::mend(&mut picture.rgba, &reference.rgba, &end.rgba, picture.width, picture.height);
         }
     }
     let thumbnail = thumbnail(&picture)?;
@@ -2663,6 +2683,7 @@ mod tests {
             colours: None,
             reference: None,
             reference_end: None,
+            backdrop: None,
             insert_after: None,
         };
         let picture = Picture::new(width, height, [255u8, 0, 0, 255].repeat((width * height) as usize)).unwrap();
@@ -2735,6 +2756,7 @@ mod tests {
             colours: Some(vec![[255, 0, 0], [0, 0, 255]]),
             reference: None,
             reference_end: None,
+            backdrop: None,
             insert_after: None,
         }
     }

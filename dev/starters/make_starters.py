@@ -322,7 +322,8 @@ def pixel_animation():
          title="First (and last) frame", pos=(1150, 1100))
     before = "A 2D pixel art game sprite animation:"
     after = ("The camera is completely still, the character stays in the centre of the frame at the same size, and "
-             "the plain background never changes. Crisp blocky pixel art with dark outlines, flat colours, "
+             "the plain background never changes: soft even shadowless lighting on a solid flat backdrop, "
+             "no floor, no ground and no shadow. Crisp blocky pixel art with dark outlines, flat colours, "
              "no motion blur.")
     node(21, "StringConcatenate", [before, "", " "], {"string_b": (2, 0)}, [("STRING", "STRING")],
          widget_links=["string_b"], api_widgets={"string_a": before, "delimiter": " "}, pos=(400, 0))
@@ -457,7 +458,8 @@ def pixel_inbetween():
          title="Last frame on backdrop", pos=(1150, 900))
     before = "A 2D pixel art game sprite animation:"
     after = ("The camera is completely still, the character stays in the centre of the frame at the same size, and "
-             "the plain background never changes. Crisp blocky pixel art with dark outlines, flat colours, "
+             "the plain background never changes: soft even shadowless lighting on a solid flat backdrop, "
+             "no floor, no ground and no shadow. Crisp blocky pixel art with dark outlines, flat colours, "
              "no motion blur.")
     node(23, "StringConcatenate", [before, "", " "], {"string_b": (2, 0)}, [("STRING", "STRING")],
          widget_links=["string_b"], api_widgets={"string_a": before, "delimiter": " "}, pos=(400, 0))

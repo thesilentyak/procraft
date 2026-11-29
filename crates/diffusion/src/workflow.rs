@@ -825,13 +825,18 @@ mod tests {
         assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "key_color"), "auto");
         assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "custom_palette"), "#1a1c2c, #ffffff");
         assert_eq!(prepared.graph.nodes_of("ETN_LoadImageBase64").len(), 1);
-        let scaled_src = prepared
-            .graph
-            .inputs("18")
-            .and_then(|i| i.get("image"))
-            .and_then(|v| v[0].as_str())
-            .map(|n| prepared.graph.class(n));
-        assert_eq!(scaled_src, Some(Some("ETN_LoadImageBase64")));
+        // the sprite is scaled up from the picture the app sends (found by what it is, not by its
+        // number: preparing renumbers the graph)
+        let scaled_from_canvas = prepared.graph.nodes_of("ImageScale").iter().any(|n| {
+            prepared
+                .graph
+                .inputs(n)
+                .and_then(|i| i.get("image"))
+                .and_then(|v| v[0].as_str())
+                .and_then(|src| prepared.graph.class(src))
+                == Some("ETN_LoadImageBase64")
+        });
+        assert!(scaled_from_canvas);
         let maths = prepared.graph.nodes_of("ComfyMathExpression");
         let values: Vec<Value> =
             maths.iter().filter_map(|n| prepared.graph.inputs(n).and_then(|i| i.get("values.a")).cloned()).collect();
