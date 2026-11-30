@@ -27,8 +27,8 @@ const MESSAGE_TEXT: Themed = Themed(0xFFB5B5B5, 0xFF3B3B3B);
 /// A kept selection's row slid left this far shows Delete (59 x 38, 13 in from the right) beside it.
 const SAVED_REVEAL: f32 = 82.0;
 const SAVED_DELETE: u32 = 0xFFEE4246;
-const KINDS: [SelectKind; 4] =
-    [SelectKind::Automatic, SelectKind::Freehand, SelectKind::Rectangle, SelectKind::Ellipse];
+const KINDS: [SelectKind; 5] =
+    [SelectKind::Automatic, SelectKind::Freehand, SelectKind::Rectangle, SelectKind::Ellipse, SelectKind::Mask];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Popup {
@@ -65,6 +65,8 @@ pub struct Selection {
     /// Generate was tapped, for the Generate popover to open (`take_generate`).
     #[cfg(feature = "generation")]
     generate_tapped: bool,
+    /// The AI panel is open: the selection shows as a mask, in red.
+    ai_open: bool,
     /// A kept selection's row being slid (which, and how far), and the one slid open.
     saved_drag: Option<(u32, f32)>,
     saved_open: Option<u32>,
@@ -88,6 +90,7 @@ impl Selection {
             SelectKind::Freehand => &icons::FREEHAND,
             SelectKind::Rectangle => &icons::RECTANGLE_SHAPE,
             SelectKind::Ellipse => &icons::ELLIPSE_SHAPE,
+            SelectKind::Mask => &icons::BRUSH,
         }
     }
 }
@@ -112,6 +115,7 @@ impl Default for Selection {
             pictures: HashMap::new(),
             #[cfg(feature = "generation")]
             generate_tapped: false,
+            ai_open: false,
             saved_drag: None,
             saved_open: None,
         }
@@ -164,10 +168,26 @@ impl Selection {
             SelectionDisplay::ColourFill
         } else if self.on && self.kind == SelectKind::Automatic {
             SelectionDisplay::Tint
+        } else if (self.on && self.kind == SelectKind::Mask) || self.ai_open {
+            // a mask, or any selection while the AI panel is open: what the AI may change, in red
+            SelectionDisplay::Mask
         } else {
             SelectionDisplay::Stripes
         };
         session.set_selection_display(display);
+    }
+
+    /// The AI panel opened or closed: while it's open the selection shows as a mask.
+    pub fn set_ai_open(&mut self, session: &CanvasSession, open: bool) {
+        if self.ai_open != open {
+            self.ai_open = open;
+            self.look(session);
+        }
+    }
+
+    /// Mask becomes how it selects (the AI panel's Mask button, before the tool opens).
+    pub fn choose_mask(&mut self) {
+        self.kind = SelectKind::Mask;
     }
 
     /// Nothing selected any more (a freehand path being drawn closed first), as Deselect does.
@@ -245,6 +265,7 @@ impl Selection {
                     SelectKind::Freehand => (&icons::FREEHAND, "Freehand"),
                     SelectKind::Rectangle => (&icons::RECTANGLE_SHAPE, "Rectangle"),
                     SelectKind::Ellipse => (&icons::ELLIPSE_SHAPE, "Ellipse"),
+                    SelectKind::Mask => (&icons::BRUSH, "Mask"),
                 };
                 (icon, label, self.kind == k)
             })

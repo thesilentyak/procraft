@@ -37,4 +37,7 @@ object GenerationUi {
 
     @Composable
     fun StyleStudio(vm: CanvasViewModel) = Unit
+
+    @Composable
+    fun BoxOverlay(vm: CanvasViewModel) = Unit
 }

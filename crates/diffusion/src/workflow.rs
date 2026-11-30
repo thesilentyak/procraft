@@ -93,6 +93,9 @@ pub struct WorkflowInputs {
     /// The picked layers at canvas size, by the layer parameter's name; one not given is the
     /// canvas picture.
     pub layers: BTreeMap<String, Picture>,
+    /// The box the person set, `[x, y, width, height]`: the part of the canvas the workflow is
+    /// given, in place of its own [`area`](Workflow::area). Ignored unless it's inside the canvas.
+    pub area: Option<[u32; 4]>,
 }
 
 /// Where an Output node's pictures go.
@@ -282,11 +285,17 @@ impl Workflow {
         let mut g = self.graph.clone();
         let canvas_size = (inputs.canvas.width, inputs.canvas.height);
         let selection = inputs.selection.as_deref().filter(|mask| mask.iter().any(|&v| v > 0));
-        let area = self.area(selection, canvas_size);
+        let area = inputs
+            .area
+            .filter(|&[x, y, w, h]| {
+                w > 0 && h > 0 && x.saturating_add(w) <= canvas_size.0 && y.saturating_add(h) <= canvas_size.1
+            })
+            .unwrap_or_else(|| self.area(selection, canvas_size));
         let [ax, ay, aw, ah] = area;
         let picture = inputs.canvas.cropped(ax, ay, aw, ah)?;
+        // the model is given the selection softened, so what it redraws runs into what's round it
         let mask = match selection {
-            Some(mask) => crop_mask(mask, canvas_size.0, area)?,
+            Some(mask) => soften(&crop_mask(mask, canvas_size.0, area)?, aw, ah),
             None => vec![255; (aw as usize).saturating_mul(ah as usize)],
         };
         let mask_png = || -> Result<Value, Error> { Ok(json!(base64(&Picture::mask_png(aw, ah, &mask)?))) };
@@ -503,6 +512,70 @@ fn crop_mask(mask: &[u8], width: u32, [x, y, w, h]: [u32; 4]) -> Result<Vec<u8>,
     Ok(out)
 }
 
+/// How far a mask given to a workflow grows (a share of its area's longer side, at least
+/// `GROW_LEAST` pixels); it's then blurred by half that.
+const GROW_SHARE: f32 = 0.02;
+const GROW_LEAST: u32 = 8;
+
+/// One pass along a line of a mask: the line, where its result goes, and the reach.
+type LinePass = dyn Fn(&[u8], &mut Vec<u8>, usize);
+
+/// `mask` (`width × height`, one byte a pixel) grown and blurred, as Invoke gives its models: the
+/// edge redrawn to run into its surroundings (only the person's own mask is kept of the result).
+pub fn soften(mask: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let (w, h) = (width as usize, height as usize);
+    if mask.len() != w * h || w == 0 || h == 0 {
+        return mask.to_vec();
+    }
+    let grow = ((width.max(height) as f32 * GROW_SHARE).round() as u32).max(GROW_LEAST) as usize;
+    let blur = (grow / 2).max(1);
+    // grown: the most within `grow` across, then down
+    let most = |line: &[u8], out: &mut Vec<u8>, r: usize| {
+        out.clear();
+        for i in 0..line.len() {
+            let (a, b) = (i.saturating_sub(r), (i + r + 1).min(line.len()));
+            out.push(line.get(a..b).and_then(|s| s.iter().max()).copied().unwrap_or(0));
+        }
+    };
+    // blurred: the mean within `blur`, across then down, twice (near a gaussian)
+    let mean = |line: &[u8], out: &mut Vec<u8>, r: usize| {
+        out.clear();
+        let mut sums = Vec::with_capacity(line.len() + 1);
+        sums.push(0u32);
+        for &v in line {
+            sums.push(sums.last().copied().unwrap_or(0) + u32::from(v));
+        }
+        for i in 0..line.len() {
+            let (a, b) = (i.saturating_sub(r), (i + r + 1).min(line.len()));
+            let total = sums.get(b).copied().unwrap_or(0) - sums.get(a).copied().unwrap_or(0);
+            out.push((total / (b - a).max(1) as u32) as u8);
+        }
+    };
+    let mut out = mask.to_vec();
+    let mut line = Vec::new();
+    let mut done = Vec::new();
+    let mut pass = |out: &mut Vec<u8>, f: &LinePass, r: usize| {
+        for row in out.chunks_mut(w) {
+            f(row, &mut done, r);
+            row.copy_from_slice(&done);
+        }
+        for x in 0..w {
+            line.clear();
+            line.extend((0..h).map(|y| out.get(y * w + x).copied().unwrap_or(0)));
+            f(&line, &mut done, r);
+            for (y, &v) in done.iter().enumerate() {
+                if let Some(px) = out.get_mut(y * w + x) {
+                    *px = v;
+                }
+            }
+        }
+    };
+    pass(&mut out, &most, grow);
+    pass(&mut out, &mean, blur);
+    pass(&mut out, &mean, blur);
+    out
+}
+
 fn base64(bytes: &[u8]) -> String {
     procraft_engine::base64::encode(bytes)
 }
@@ -564,6 +637,7 @@ mod tests {
             seed: 7,
             values: values.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect(),
             layers: BTreeMap::new(),
+            area: None,
         }
     }
 
@@ -698,6 +772,41 @@ mod tests {
         let mut run = inputs(&[]);
         run.selection = Some(vec![255; 64 * 48]);
         assert_eq!(whole.prepare(&params, &run, &Map::new()).unwrap().area, [0, 0, 64, 48]);
+    }
+
+    #[test]
+    fn a_box_set_by_the_person_is_what_any_workflow_is_given() {
+        let text = r#"{
+            "1": {"class_type": "ETN_KritaCanvas", "inputs": {}},
+            "2": {"class_type": "ETN_KritaOutput", "inputs": {"images": ["1", 0], "x": 0, "y": 0, "name": ""}}
+        }"#;
+        let w = Workflow::parse("Whole", text).unwrap();
+        let params = w.parameters(&Map::new());
+        let mut run = inputs(&[]);
+        run.area = Some([10, 4, 20, 16]);
+        let prepared = w.prepare(&params, &run, &Map::new()).unwrap();
+        assert_eq!(prepared.area, [10, 4, 20, 16]);
+        assert_eq!((prepared.outputs[0].x, prepared.outputs[0].y), (10, 4));
+        // one reaching past the canvas is ignored
+        run.area = Some([50, 0, 20, 16]);
+        assert_eq!(w.prepare(&params, &run, &Map::new()).unwrap().area, [0, 0, 64, 48]);
+    }
+
+    #[test]
+    fn a_mask_given_to_a_workflow_grows_and_softens() {
+        let (w, h) = (100usize, 100usize);
+        let mut mask = vec![0u8; w * h];
+        for y in 40..60 {
+            for x in 40..60 {
+                mask[y * w + x] = 255;
+            }
+        }
+        let soft = soften(&mask, 100, 100);
+        assert_eq!(soft[50 * w + 50], 255, "the middle stays");
+        assert!(soft[50 * w + 64] > 128, "grown past its edge: {}", soft[50 * w + 64]);
+        let edge = soft[50 * w + 70];
+        assert!(edge > 0 && edge < 200, "fading further out: {edge}");
+        assert_eq!(soft[0], 0, "far off stays clear");
     }
 
     #[test]

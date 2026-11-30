@@ -289,10 +289,17 @@ object GenerationUi {
     /** The Selection toolbar's Generate button: closes the tool and opens the popover. */
     @Composable
     fun SelectionButton(vm: CanvasViewModel, width: Dp) {
-        ToolbarButton(Icon, "Generate", enabled = vm.hasSelection, width = width, iconSize = 40.dp) {
+        val masking = vm.selectionKind == io.github.artcraftandroid.procraft.canvas.SelectionKind.MASK
+        ToolbarButton(Icon, "Generate", enabled = vm.hasSelection || masking, width = width, iconSize = 40.dp) {
             vm.closeSelecting()
             if (vm.panel != Panel.GENERATE) vm.toggle(Panel.GENERATE)
         }
+    }
+
+    /** The box over the canvas while the panel is open or the box is set. */
+    @Composable
+    fun BoxOverlay(vm: CanvasViewModel) {
+        GenerationMask.Overlay(vm, generation(LocalContext.current))
     }
 
     /** The artwork just opened and its folder, where its results are kept. */
@@ -411,6 +418,11 @@ object GenerationUi {
             g.setStyleFiles(files)
             stylesRead++
             Workflows.reread(context, g)
+        }
+        // while it's open the selection shows as the mask, in red
+        androidx.compose.runtime.DisposableEffect(vm) {
+            vm.aiShowsMask = true
+            onDispose { vm.aiShowsMask = false }
         }
         Popover(400.dp, arrowX, modifier.then(room)) {
             when {
@@ -638,8 +650,12 @@ object GenerationUi {
                 mode = null
                 modeFor = selection
             }
-            if (selection != null) {
-                Label("SELECTION")
+            // the mask (the selection, painted with the selection tool's Mask) and the box (what
+            // the model is given): docs/generation/12-mask-design.md
+            Label("MASK & BOX")
+            GenerationMask.MaskRow(vm)
+            if (selection != null && Workflows.chosen == null) {
+                Spacer(Modifier.height(6.dp))
                 val chosen = mode ?: selection.mode
                 Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(RowFill).padding(3.dp)) {
                     for ((choice, words) in listOf(GenerationMode.FILL to "Fill", GenerationMode.ADD to "Add", GenerationMode.REMOVE to "Remove", GenerationMode.EXPAND to "Expand")) {
@@ -650,8 +666,9 @@ object GenerationUi {
                         ) { Text(words, color = if (on) Color.White else Dim, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
             }
+            GenerationMask.BoxRow(vm, g)
+            Spacer(Modifier.height(4.dp))
             // resolution: Draft, Normal, Quality, and what that makes in small text
             val context = LocalContext.current
             Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(RowFill).padding(3.dp)) {

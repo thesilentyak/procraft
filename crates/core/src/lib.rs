@@ -51,6 +51,8 @@ mod gallery_kept_tests;
 #[cfg(feature = "generation")]
 mod generation;
 #[cfg(feature = "generation")]
+mod generation_box;
+#[cfg(feature = "generation")]
 mod generation_studio;
 #[cfg(feature = "generation")]
 mod generation_styles;
@@ -85,6 +87,7 @@ mod liquify_steps;
 mod list_slider;
 #[cfg(test)]
 mod low_storage_tests;
+mod mask_brush;
 mod modes;
 mod named_layouts;
 mod open_marks;
@@ -952,6 +955,8 @@ pub(crate) struct State {
     /// pixels are shown joined to it, kept only when the path closes).
     pixel_freehand_before: Option<Option<procraft_engine::selection::Mask>>,
     colour_source: Option<selection::ColourSource>,
+    /// The selection tool's Mask: its brush size, and a stroke under way.
+    mask_stroke: mask_brush::MaskStroke,
     /// An adjustment is open on the current layer, and what it last drew.
     adjusting: bool,
     /// The open adjustment's values, as the apps show them (adjusting.rs).
@@ -2375,6 +2380,7 @@ impl CanvasSession {
             selection_before: None,
             pixel_freehand_before: None,
             colour_source: None,
+            mask_stroke: mask_brush::MaskStroke::default(),
             feather_base: None,
             feather_edge: false,
             selection_outlines: Vec::new(),
@@ -3421,7 +3427,12 @@ impl CanvasSession {
     /// The current tool's size slider, 0..1.
     pub fn set_brush_size(&self, slider: f32) {
         if slider.is_finite() {
-            self.shared.lock().sliders_mut().size = slider.clamp(0.0, 1.0);
+            let mut st = self.shared.lock();
+            if st.mask_stroke.on {
+                st.mask_stroke.set_size(slider);
+                return;
+            }
+            st.sliders_mut().size = slider.clamp(0.0, 1.0);
         }
     }
 
@@ -3627,9 +3638,14 @@ impl CanvasSession {
             dpi: st.doc.dpi,
             height: st.doc.height(),
             tool: st.tool,
-            size: sliders.size,
+            // with the selection tool on Mask, the side bar's size is the mask brush's
+            size: if st.mask_stroke.on { st.mask_stroke.size() } else { sliders.size },
             opacity: sliders.opacity,
-            brush_diameter: st.brush(st.tool).diameter(sliders.size) * st.brush_scale(),
+            brush_diameter: if st.mask_stroke.on {
+                st.mask_diameter()
+            } else {
+                st.brush(st.tool).diameter(sliders.size) * st.brush_scale()
+            },
             // an open shape is kept, then undone; a plugin's artwork goes by its own steps
             // Liquify open: its first step undone closes it
             can_undo: st.plugin_steps().is_some_and(|(undo, _)| undo)

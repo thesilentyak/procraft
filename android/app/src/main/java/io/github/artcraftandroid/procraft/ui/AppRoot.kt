@@ -149,6 +149,8 @@ private fun ScreensShown(vm: CanvasViewModel, keptClear: Clearance) {
             GuideOverlay(vm)
             if (vm.transforming) TransformOverlay(vm)
             if (vm.selecting) SelectionOverlay(vm, Pc.barShown)
+            // image generation's box, while the AI panel is open or it's being set
+            io.github.artcraftandroid.procraft.generation.GenerationUi.BoxOverlay(vm)
             vm.picking?.let { pick ->
                 val pickingZ = if (pick.fromReference) 1f else 0f
                 Loupe(pick, CanvasSpace.color(vm.colorRgb()), Modifier.zIndex(pickingZ))

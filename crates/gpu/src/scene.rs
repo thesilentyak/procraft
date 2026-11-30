@@ -1660,6 +1660,7 @@ impl SelectionDraw {
             SelectionLook::Stripes(s) => ([s.period, s.drift, s.coverage, 0.0], [0.0; 3]),
             SelectionLook::Tint(c) => ([1.0, 0.0, 0.5, 1.0], c),
             SelectionLook::Fill(c) => ([1.0, 0.0, 1.0, 1.0], c),
+            SelectionLook::Wash(c, o) => ([1.0, 0.0, o, 1.0], c),
         };
         let u = SelectionUniform { view_proj, look, colour: [colour[0], colour[1], colour[2], self.srgb] };
         gpu.queue.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&u));

@@ -129,6 +129,8 @@ pub enum SelectKind {
     Freehand,
     Rectangle,
     Ellipse,
+    /// What would paint paints the selection (docs/generation/12-mask-design.md).
+    Mask,
 }
 
 /// The selection tool is open: how it selects, whether a new selection adds to the one there is
@@ -1148,6 +1150,8 @@ impl CanvasSession {
             t.freehand.clear();
         }
         drop(t);
+        // with Mask the size slider sizes the mask brush
+        self.shared.lock().mask_stroke.on = how.is_some_and(|h| h.kind == SelectKind::Mask);
         // the tool closed: the shapes' paths go (a selection it opens with has none)
         if closing {
             let mut guard = self.shared.lock();
@@ -2360,6 +2364,10 @@ impl CanvasSession {
                         out.push(TouchCommand::SelectionChanged);
                     }
                     SelectKind::Rectangle | SelectKind::Ellipse => out.push(TouchCommand::SelectionChanged),
+                    SelectKind::Mask => {
+                        self.mask_cancel();
+                        out.push(TouchCommand::SelectionChanged);
+                    }
                     _ => {}
                 }
             }
@@ -2611,6 +2619,9 @@ impl CanvasSession {
                     if let Some((at, ms)) = at {
                         self.select_step(at, ms, true, &mut out);
                     }
+                } else if how.is_some_and(|how| how.kind == SelectKind::Mask) {
+                    self.mask_cancel();
+                    out.push(TouchCommand::SelectionChanged);
                 } else if let Some(how) = how.filter(|how| how.kind == SelectKind::Automatic)
                     && self.take_back_colour_drag()
                 {
@@ -2792,7 +2803,7 @@ impl CanvasSession {
         // on a plugin's layer a tap takes the item under it, or on nothing lets the selection go
         // (but for a freehand path, tapped out point by point: on nothing that goes on)
         let freehand = how.kind == SelectKind::Freehand;
-        if done && !moved && !(freehand && !t.freehand.is_empty()) {
+        if done && !moved && how.kind != SelectKind::Mask && !(freehand && !t.freehand.is_empty()) {
             let reach = TAP_REACH * t.scale;
             drop(t);
             let tapped = {
@@ -2809,6 +2820,13 @@ impl CanvasSession {
             t = self.touches();
         }
         match how.kind {
+            SelectKind::Mask => {
+                drop(t);
+                self.mask_step(start, at, how.join, done);
+                if done {
+                    out.push(TouchCommand::SelectionChanged);
+                }
+            }
             SelectKind::Rectangle | SelectKind::Ellipse => {
                 drop(t);
                 let ellipse = how.kind == SelectKind::Ellipse;

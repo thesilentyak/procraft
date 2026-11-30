@@ -749,6 +749,8 @@ pub enum SelectionLook {
     Tint([f32; 3]),
     /// What is selected is covered by a colour (sRGB).
     Fill([f32; 3]),
+    /// What is selected is covered by a colour (sRGB) at an opacity (0..1): a mask's red.
+    Wash([f32; 3], f32),
 }
 
 /// Bands over the canvas outside the selection, dark and light by turns: one pair every `period`
@@ -11897,6 +11899,7 @@ impl Canvas {
             let (m1_rest, v) = match look {
                 Some(SelectionLook::Stripes(s)) => ([s.period.max(1.0), s.drift], [0.0, 0.0, 0.0, s.coverage]),
                 Some(SelectionLook::Tint(c) | SelectionLook::Fill(c)) => ([1.0, 0.0], [c[0], c[1], c[2], 1.0]),
+                Some(SelectionLook::Wash(c, o)) => ([1.0, 0.0], [c[0], c[1], c[2], o]),
                 // the line alone: in Color Fill's colour where it shows on the layer
                 None => {
                     ([1.0, 0.0], self.fill_preview.map_or([0.0; 4], |f| [f.colour[0], f.colour[1], f.colour[2], 1.0]))
@@ -11906,7 +11909,7 @@ impl Canvas {
             let mode = match look {
                 Some(SelectionLook::Stripes(_)) => 0.0,
                 Some(SelectionLook::Tint(_)) => 1.0,
-                Some(SelectionLook::Fill(_)) => 2.0,
+                Some(SelectionLook::Fill(_) | SelectionLook::Wash(..)) => 2.0,
                 None => 3.0,
             };
             let offset = uniforms.push(&SelectionUniform {

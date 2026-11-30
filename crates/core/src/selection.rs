@@ -34,6 +34,8 @@ pub enum SelectionDisplay {
     Tint,
     Fill,
     ColourFill,
+    /// What is selected covered by a see-through red: a mask (docs/generation/12-mask-design.md).
+    Mask,
 }
 
 /// Points around an ellipse drawn as a polygon.

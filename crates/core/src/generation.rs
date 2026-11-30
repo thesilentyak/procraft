@@ -543,6 +543,8 @@ struct Artwork {
     shown_at: u64,
     strokes: Option<Arc<AtomicU64>>,
     selection_guess: Option<Guess>,
+    /// The box set by the person, and the canvas size it was set on (`generation_box`).
+    box_set: Option<([u32; 4], (u32, u32))>,
 }
 
 /// Image generation for the app: create one, give it the settings, and use it with the open
@@ -582,6 +584,7 @@ impl Generation {
         from_srgb: Option<Lut>,
         submit: impl FnOnce(&Worker) -> RunId,
     ) -> Result<u64, GenerationError> {
+        let mask = mask.map(|m| whole_on_pixel_art(session, m));
         let mut artwork = self.artwork_of(session);
         if artwork.loading {
             return Err(GenerationError::NotReady { reason: "the artwork's results are still loading".to_owned() });
@@ -968,6 +971,8 @@ impl Generation {
         if !server.ready(style.family, feature) {
             return Err(GenerationError::NotReady { reason: format!("the server isn't ready to {}", feature.label()) });
         }
+        // the box the person set (read before the artwork's held: it's kept there)
+        let set_box = self.box_set(session);
         let mut artwork = self.artwork_of(session);
         if artwork.loading {
             return Err(GenerationError::NotReady { reason: "the artwork's results are still loading".to_owned() });
@@ -982,8 +987,28 @@ impl Generation {
         let mut request_picture = picture.picture;
         let mut request_selection = None;
         let mut mask = None;
+        let box_area = |[x, y, width, height]: [u32; 4]| {
+            IRect::new(
+                i32::try_from(x).unwrap_or(i32::MAX),
+                i32::try_from(y).unwrap_or(i32::MAX),
+                i32::try_from(x.saturating_add(width)).unwrap_or(i32::MAX),
+                i32::try_from(y.saturating_add(height)).unwrap_or(i32::MAX),
+            )
+        };
+        if selected.is_none()
+            && let Some([x, y, width, height]) = set_box
+        {
+            // no mask, a box: a picture made for the box, covering it
+            area = box_area([x, y, width, height]);
+            size = (width, height);
+            if let Some(full) = request_picture.as_ref() {
+                let cropped =
+                    full.cropped(x, y, width, height).map_err(|e| GenerationError::Canvas { reason: e.to_string() })?;
+                request_picture = Some(cropped);
+            }
+        }
         if let Some(selected) = selected {
-            let [x, y, width, height] = context_box(selected.bounds, selected.canvas);
+            let [x, y, width, height] = set_box.unwrap_or_else(|| context_box(selected.bounds, selected.canvas));
             let Some(full) = request_picture.as_ref() else {
                 return Err(GenerationError::Canvas { reason: "the canvas isn't drawn yet".to_owned() });
             };
@@ -991,19 +1016,14 @@ impl Generation {
             if mode == GenerationMode::Add && run.prompt.trim().is_empty() {
                 return Err(GenerationError::NotReady { reason: "Add needs a prompt".to_owned() });
             }
-            area = IRect::new(
-                i32::try_from(x).unwrap_or(i32::MAX),
-                i32::try_from(y).unwrap_or(i32::MAX),
-                i32::try_from(x.saturating_add(width)).unwrap_or(i32::MAX),
-                i32::try_from(y.saturating_add(height)).unwrap_or(i32::MAX),
-            );
+            area = box_area([x, y, width, height]);
             size = (width, height);
             let cropped =
                 full.cropped(x, y, width, height).map_err(|e| GenerationError::Canvas { reason: e.to_string() })?;
             request_picture = Some(cropped);
             let part = crate::layer_ops::mask_part(&selected.mask, area);
             request_selection = Some(RequestSelection { mask: part.clone(), mode: mode.into() });
-            mask = Some(part);
+            mask = Some(whole_on_pixel_art(session, part));
         }
         let depth_ready = server.ready(style.family, Feature::DepthControl);
         let controls = run_controls(session, &run.controls, area, depth_ready)?;
@@ -1380,6 +1400,16 @@ impl Generation {
     }
 
     /// The artwork's part for `session`: a fresh one if it was another session's.
+    /// Keeps the box set for `session`'s artwork (none: Auto).
+    pub(crate) fn keep_box(&self, session: &CanvasSession, set: Option<([u32; 4], (u32, u32))>) {
+        self.artwork_of(session).box_set = set;
+    }
+
+    /// The box kept for `session`'s artwork, and the canvas size it was set on.
+    pub(crate) fn kept_box(&self, session: &CanvasSession) -> Option<([u32; 4], (u32, u32))> {
+        self.artwork_of(session).box_set
+    }
+
     fn artwork_of(&self, session: &CanvasSession) -> parking_lot::MutexGuard<'_, Artwork> {
         let mut artwork = self.artwork.lock();
         let key = session_key(session);
@@ -2076,14 +2106,15 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
     // (for in-betweens, only where First and Last agree), and small gaps mended against it
     // (docs/pixel-art/04-animation-design.md, the clean-up)
     if result.place.as_ref().is_some_and(|p| p.animation) {
-        let same_size =
-            |p: &Picture| (p.width, p.height) == (picture.width, picture.height) && (area.x0, area.y0) == (0, 0);
+        // the pictures it was made from, cut to where the frames go (a box set inside the canvas)
+        let reference = run.reference.as_ref().and_then(|r| at_area(r, area, &picture));
+        let reference_end = run.reference_end.as_ref().and_then(|r| at_area(r, area, &picture));
         if let (Some(backdrop), Some(colours)) = (run.backdrop, &run.colours) {
             // the model sometimes lets the backdrop drift mid-clip: key each frame with its own
             let backdrop = procraft_engine::pixel::backdrop_left_in(&picture.rgba).unwrap_or(backdrop);
             procraft_engine::pixel::key_backdrop(&mut picture.rgba, backdrop, colours);
         }
-        if let Some(reference) = run.reference.as_deref().filter(|r| same_size(r)) {
+        if let Some(reference) = reference.as_deref() {
             procraft_engine::pixel::clear_strays_at_edge(
                 &mut picture.rgba,
                 &reference.rgba,
@@ -2094,39 +2125,25 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
         if let Some(colours) = &run.colours {
             procraft_engine::pixel::snap_to(&mut picture.rgba, colours);
         }
-        if let Some(reference) = run.reference.as_deref()
-            && (reference.width, reference.height) == (picture.width, picture.height)
-            && (area.x0, area.y0) == (0, 0)
-        {
-            match run.reference_end.as_deref() {
-                Some(end) if (end.width, end.height) == (picture.width, picture.height) => {
-                    procraft_engine::pixel::steady_wobble(
-                        &mut picture.rgba,
-                        &reference.rgba,
-                        &end.rgba,
-                        picture.width,
-                        picture.height,
-                    );
+        if let Some(reference) = reference.as_deref() {
+            let (w, h) = (picture.width, picture.height);
+            match reference_end.as_deref() {
+                Some(end) => {
+                    procraft_engine::pixel::steady_wobble(&mut picture.rgba, &reference.rgba, &end.rgba, w, h);
                 }
-                _ => {
-                    procraft_engine::pixel::align_to(&mut picture.rgba, &reference.rgba, picture.width, picture.height);
-                    procraft_engine::pixel::steady_wobble(
-                        &mut picture.rgba,
-                        &reference.rgba,
-                        &reference.rgba,
-                        picture.width,
-                        picture.height,
-                    );
+                None => {
+                    procraft_engine::pixel::align_to(&mut picture.rgba, &reference.rgba, w, h);
+                    procraft_engine::pixel::steady_wobble(&mut picture.rgba, &reference.rgba, &reference.rgba, w, h);
                 }
             }
-            let end = run.reference_end.as_deref().filter(|e| same_size(e)).unwrap_or(reference);
-            procraft_engine::pixel::mend(&mut picture.rgba, &reference.rgba, &end.rgba, picture.width, picture.height);
+            let end = reference_end.as_deref().unwrap_or(reference);
+            procraft_engine::pixel::mend(&mut picture.rgba, &reference.rgba, &end.rgba, w, h);
         }
-        // animated within a selection: only the selection moves; outside it every frame keeps the
-        // picture it was made from (an in-between's two ends differ, so it's still cut to the mask)
+        // animated within a mask: only the mask moves; outside it every frame keeps the picture it
+        // was made from (an in-between's two ends differ, so it's still cut to the mask)
         if masked
             && run.reference_end.is_none()
-            && let (Some(mask), Some(reference)) = (&run.mask, run.reference.as_deref().filter(|r| same_size(r)))
+            && let (Some(mask), Some(reference)) = (&run.mask, reference.as_deref())
             && mask.len() * 4 == picture.rgba.len()
         {
             keep_outside(&mut picture.rgba, &reference.rgba, mask);
@@ -2164,6 +2181,34 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
         frames: 1,
         insert_after: run.insert_after,
     })
+}
+
+/// On a pixel art canvas, `mask` made whole: on from half up, else off, so results are laid on
+/// whole pixels, never half see-through ones (docs/generation/12-mask-design.md, A4).
+fn whole_on_pixel_art(session: &CanvasSession, mut mask: Vec<u8>) -> Vec<u8> {
+    if session.shared.lock().doc.pixel_art {
+        for v in &mut mask {
+            *v = if *v >= 128 { 255 } else { 0 };
+        }
+    }
+    mask
+}
+
+/// `picture` (the canvas's size) cut to `area`, where `frame` (`area`'s size) goes; none if it
+/// doesn't fit.
+fn at_area(picture: &Arc<Picture>, area: IRect, frame: &Picture) -> Option<Arc<Picture>> {
+    let (w, h) = (frame.width, frame.height);
+    if (area.width(), area.height()) != (w, h) {
+        return None;
+    }
+    if (picture.width, picture.height) == (w, h) && (area.x0, area.y0) == (0, 0) {
+        return Some(picture.clone());
+    }
+    let (x, y) = (u32::try_from(area.x0).ok()?, u32::try_from(area.y0).ok()?);
+    if x.checked_add(w)? > picture.width || y.checked_add(h)? > picture.height {
+        return None;
+    }
+    picture.cropped(x, y, w, h).ok().map(Arc::new)
 }
 
 /// Puts `still`'s pixels into `frame` (both straight RGBA, the same size) wherever `mask` (one byte
@@ -2777,6 +2822,79 @@ mod tests {
         assert_eq!(pixels.get(..16), Some([255u8, 0, 0, 255].repeat(4).as_slice()), "the head kept");
         assert_eq!(pixels.get(16..20), Some([0u8, 0, 0, 0].as_slice()), "the body moved off its left");
         assert_eq!(pixels.get(28..32), Some([0u8, 0, 255, 255].as_slice()));
+    }
+
+    #[test]
+    fn the_box_is_auto_round_the_mask_until_set_and_auto_again_after() {
+        let Some(s) = session(100) else { return };
+        let generation = Generation::new(settings());
+        let b = generation.generation_box(&s, None);
+        assert_eq!((b.x, b.y, b.width, b.height, b.auto), (0, 0, 100, 100, true), "no mask: the whole canvas");
+        {
+            let mut st = s.shared.lock();
+            let mut mask = Mask::empty(100, 100);
+            for y in 40..50 {
+                for x in 40..50 {
+                    mask.data[y * 100 + x] = 255;
+                }
+            }
+            st.selection = Some(mask);
+        }
+        let b = generation.generation_box(&s, None);
+        assert_eq!([b.x, b.y, b.width, b.height], context_box([40, 40, 10, 10], (100, 100)));
+        assert!(b.auto);
+        generation.set_generation_box(&s, 95.0, 10.0, 30.0, 30.4);
+        let b = generation.generation_box(&s, None);
+        assert_eq!((b.x, b.y, b.width, b.height, b.auto), (70, 10, 30, 30, false), "kept inside the canvas");
+        generation.auto_generation_box(&s);
+        assert!(generation.generation_box(&s, None).auto);
+    }
+
+    #[test]
+    fn an_animation_in_a_box_keeps_the_sprite_outside_its_mask() {
+        // a 6 × 2 canvas: green on the left, red then blue in the box (its right four columns)
+        let row = [
+            [0u8, 255, 0, 255],
+            [0, 255, 0, 255],
+            [255, 0, 0, 255],
+            [255, 0, 0, 255],
+            [0, 0, 255, 255],
+            [0, 0, 255, 255],
+        ];
+        let sprite: Vec<u8> = row.iter().chain(row.iter()).flatten().copied().collect();
+        let sprite = Arc::new(Picture::new(6, 2, sprite).unwrap());
+        // only the box's right half is masked
+        let mask = [0u8, 0, 255, 255, 0, 0, 255, 255].to_vec();
+        let run = Running {
+            id: 0,
+            area: IRect::new(2, 0, 6, 2),
+            mask: Some(mask),
+            name: "walk".to_owned(),
+            taken: 0,
+            previews: 0,
+            preview: None,
+            extract: None,
+            colours: None,
+            reference: Some(sprite),
+            reference_end: None,
+            backdrop: None,
+            insert_after: None,
+        };
+        // the model's frame: everything white
+        let picture = Picture::new(4, 2, vec![255; 4 * 2 * 4]).unwrap();
+        let place = procraft_diffusion::workflow::OutputPlace {
+            node: "9".to_owned(),
+            name: String::new(),
+            x: 2,
+            y: 0,
+            animation: true,
+        };
+        let result = procraft_diffusion::RunResult { seed: 1, picture, generated: (4, 2), place: Some(place) };
+        let kept = keep(1, &result, &run, None).unwrap();
+        assert_eq!((kept.area.x0, kept.area.width()), (2, 4));
+        let pixels = kept.pixels.as_deref().unwrap();
+        assert_eq!(pixels.get(..8), Some([255u8, 0, 0, 255, 255, 0, 0, 255].as_slice()), "the box's red kept");
+        assert_eq!(pixels.get(8..12), Some([255u8, 255, 255, 255].as_slice()), "the masked part moved");
     }
 
     #[test]

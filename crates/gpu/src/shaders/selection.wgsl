@@ -70,7 +70,9 @@ fn fs_selection(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         return vec4<f32>(mix(vec3<f32>(1.0), c, selected), 1.0);
     }
     if (mode == 2) {
-        return vec4<f32>(c * selected, selected);
+        // covered, at the opacity in v.w (a fill's is 1)
+        let o = selected * su.v.w;
+        return vec4<f32>(c * o, o);
     }
     // bands rising to the right, dark and light by turns, with soft edges
     let band = fract((p.x + p.y + su.m1.w) / su.m1.z);

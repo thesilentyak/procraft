@@ -58,7 +58,8 @@ import kotlin.math.roundToInt
 /** The selection toolbar's buttons with room for all of it (landscape), its widest icon, and its ways' pill. */
 private val SelectionButtonRoomy = 83.dp
 private val SelectionIcon = 44.dp
-private val SelectionPill = 524.dp
+/** (five ways, Mask the fifth: 131 each) */
+private val SelectionPill = 655.dp
 /** Its buttons: eight, and Generate when the app has it. */
 private val SelectionButtons = 8 + if (io.github.artcraftandroid.procraft.generation.GenerationUi.enabled) 1 else 0
 private val FeatherWidth = 250.dp
@@ -84,6 +85,7 @@ fun SelectionToolbar(vm: CanvasViewModel, screenWidth: Dp, modifier: Modifier = 
                     SelectionKind.FREEHAND -> PcIcons.Freehand
                     SelectionKind.RECTANGLE -> PcIcons.RectangleShape
                     SelectionKind.ELLIPSE -> PcIcons.EllipseShape
+                    SelectionKind.MASK -> PcIcons.Brush
                 }
                 // drawn in a 44 frame, shown 41 across
                 Segment(icon, kind.label, vm.selectionKind == kind, iconSize = 41.dp) { vm.chooseSelectionKind(kind) }

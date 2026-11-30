@@ -408,7 +408,9 @@ impl Generation {
             .unwrap_or_default();
         let size = (canvas.picture.width, canvas.picture.height);
         let selection = canvas.selection.filter(|mask| mask.iter().any(|&v| v > 0));
-        let [x, y, w, h] = workflow.area(selection.as_deref(), size);
+        // the box the person set, else the workflow's own
+        let set_box = self.box_set(session);
+        let [x, y, w, h] = set_box.unwrap_or_else(|| workflow.area(selection.as_deref(), size));
         let area = IRect::new(
             i32::try_from(x).unwrap_or(0),
             i32::try_from(y).unwrap_or(0),
@@ -474,6 +476,7 @@ impl Generation {
                 seed: run.seed.unwrap_or_else(random_seed),
                 values,
                 layers,
+                area: set_box,
             },
             count: run.count.clamp(1, MOST_RUNS),
         };
@@ -492,6 +495,12 @@ impl Generation {
             return Some(Workflow::from_value(LIVE_NAME, &live.graph));
         }
         self.workflows.stored_live.lock().as_deref().map(|text| Workflow::parse(LIVE_NAME, text))
+    }
+
+    /// The part of a `canvas` workflow card `id` would be given with `selection` (Auto).
+    pub(crate) fn workflow_area(&self, id: &str, selection: Option<&[u8]>, canvas: (u32, u32)) -> Option<[u32; 4]> {
+        let server = self.worker.server();
+        self.workflow_by_id(&server, id).ok().map(|w| w.area(selection, canvas))
     }
 
     /// Workflow card `id`'s workflow.

@@ -79,6 +79,10 @@ impl State {
             SelectionDisplay::Fill => SelectionLook::Fill(Profile::Srgb.convert(SELECTION_FILL, screen)),
             // the paint colour is in the canvas's colours (a model shows it over what is selected)
             SelectionDisplay::ColourFill => SelectionLook::Fill(self.doc.profile.convert(self.color, screen)),
+            SelectionDisplay::Mask => SelectionLook::Wash(
+                Profile::Srgb.convert(crate::mask_brush::MASK_RED, screen),
+                crate::mask_brush::MASK_OPACITY,
+            ),
         }
     }
 

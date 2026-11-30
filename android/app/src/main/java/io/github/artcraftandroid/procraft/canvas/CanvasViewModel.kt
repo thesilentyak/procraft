@@ -158,7 +158,7 @@ enum class Screen { GALLERY, CANVAS }
 enum class TransformPopup { NONE, SNAPPING, INTERPOLATION }
 
 /** The selection tool's ways of making a selection. */
-enum class SelectionKind(val label: String) { AUTOMATIC("Automatic"), FREEHAND("Freehand"), RECTANGLE("Rectangle"), ELLIPSE("Ellipse") }
+enum class SelectionKind(val label: String) { AUTOMATIC("Automatic"), FREEHAND("Freehand"), RECTANGLE("Rectangle"), ELLIPSE("Ellipse"), MASK("Mask") }
 
 /** A popover over the selection toolbar. */
 enum class SelectionPopup { NONE, FEATHER, SAVED }
@@ -7464,6 +7464,7 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
     fun changeSize(value: Float) {
         size = value
         session?.setBrushSize(value)
+        if (masking) transformPrefs.edit().putFloat(MASK_SIZE, value).apply()
     }
 
     /** The current brush's saved sizes and opacities: the side sliders' notches (0..1). */
@@ -8814,6 +8815,7 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
         selecting = true
         refreshView()
         showSelectionLook()
+        syncMaskSlider()
     }
 
     fun closeSelecting() {
@@ -8829,6 +8831,7 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
         selecting = false
         selectionPopup = SelectionPopup.NONE
         showSelectionLook()
+        syncMaskSlider()
     }
 
     fun chooseSelectionKind(kind: SelectionKind) {
@@ -8836,7 +8839,33 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
         selectionKind = kind
         transformPrefs.edit().putString(SELECTION_KIND, kind.name).apply()
         showSelectionLook()
+        syncMaskSlider()
     }
+
+    /** Selecting with Mask: the side bar's size slider is the mask brush's (kept across restarts). */
+    private val masking get() = selecting && selectionKind == SelectionKind.MASK
+
+    /** The touches and the side bar's size slider follow the selection tool's way (Mask or not). */
+    private fun syncMaskSlider() {
+        val s = session ?: return
+        s.setTouchSelecting(selectTouch())
+        if (masking) s.setMaskSize(transformPrefs.getFloat(MASK_SIZE, s.maskSize()))
+        size = s.info().size
+    }
+
+    /** Image generation's Mask button: the selection tool, on Mask. */
+    fun openMask() {
+        if (selectionKind != SelectionKind.MASK) chooseSelectionKind(SelectionKind.MASK)
+        if (!selecting) toggleSelecting()
+    }
+
+    /** The AI panel is open: the selection shows as a mask, in red (set by image generation). */
+    var aiShowsMask = false
+        set(value) {
+            if (field == value) return
+            field = value
+            showSelectionLook()
+        }
 
     fun chooseSelectionRemoves(removes: Boolean) {
         selectionRemoves = removes
@@ -8854,6 +8883,7 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
             SelectionKind.FREEHAND -> io.github.artcraftandroid.procraft.core.SelectKind.FREEHAND
             SelectionKind.RECTANGLE -> io.github.artcraftandroid.procraft.core.SelectKind.RECTANGLE
             SelectionKind.ELLIPSE -> io.github.artcraftandroid.procraft.core.SelectKind.ELLIPSE
+            SelectionKind.MASK -> io.github.artcraftandroid.procraft.core.SelectKind.MASK
         }
         return io.github.artcraftandroid.procraft.core.SelectTouch(kind, join, selectionThreshold)
     }
@@ -9512,6 +9542,8 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
         val look = when {
             selecting && colorFill -> SelectionDisplay.COLOUR_FILL
             selecting && selectionKind == SelectionKind.AUTOMATIC -> SelectionDisplay.TINT
+            // a mask, or any selection while the AI panel is open: what the AI may change, in red
+            masking || aiShowsMask -> SelectionDisplay.MASK
             else -> SelectionDisplay.STRIPES
         }
         session?.setSelectionDisplay(look)
@@ -10678,6 +10710,7 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
         private const val SNAP_VELOCITY = "snapVelocity"
         private const val ADVANCED_MESH = "advancedMesh"
         private const val SELECTION_KIND = "selectionKind"
+        private const val MASK_SIZE = "maskSize"
         private const val COLOR_FILL = "selectionColorFill"
         private const val SELECTION_THRESHOLD = "selectionThreshold"
         private const val DROP_THRESHOLD = "dropThreshold"
