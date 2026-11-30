@@ -317,7 +317,7 @@ class CanvasSurfaceView(context: Context, private val vm: CanvasViewModel) : Sur
                 if (vm.panel == Panel.NONE) io.github.artcraftandroid.procraft.generation.GenerationUi.tuck()
                 vm.fadePanels()
             }
-            TouchCommand.PanelTapped -> if (vm.panel == Panel.NONE) io.github.artcraftandroid.procraft.generation.GenerationUi.tuck() else vm.tapOutsidePanel()
+            TouchCommand.PanelTapped -> if (vm.panel == Panel.NONE) io.github.artcraftandroid.procraft.generation.GenerationUi.tapped() else vm.tapOutsidePanel()
             // the guide editor: a touch came down (symmetry's options close), dragged a handle or
             // added a point; a handle tapped shows its menu
             TouchCommand.GuideTouched -> vm.guideTouched(touched = true)
@@ -375,6 +375,8 @@ class CanvasSurfaceView(context: Context, private val vm: CanvasViewModel) : Sur
             s.setTouchSettings(vm.touchSettings())
             // with a panel open (or image generation's results tray up), the touch waits to be a tap or a drag
             s.setTouchPanelOpen(vm.panel != Panel.NONE || io.github.artcraftandroid.procraft.generation.GenerationUi.trayUp())
+            // image generation's box being set: fingers and the pen only move and zoom the canvas
+            s.setTouchViewOnly(io.github.artcraftandroid.procraft.generation.GenerationUi.boxEditing())
             // Continue filling: each touch fills where it lands; slid, it changes the threshold
             s.setTouchFilling(vm.touchFill())
             // the selection tool's touch selects as the tool is set

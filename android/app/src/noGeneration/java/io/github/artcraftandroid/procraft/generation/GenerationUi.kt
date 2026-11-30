@@ -35,6 +35,10 @@ object GenerationUi {
 
     fun tuck() = Unit
 
+    fun tapped() = Unit
+
+    fun boxEditing(): Boolean = false
+
     @Composable
     fun StyleStudio(vm: CanvasViewModel) = Unit
 

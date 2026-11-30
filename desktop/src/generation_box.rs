@@ -53,6 +53,18 @@ impl BoxEditor {
             (det.abs() > 1e-9).then(|| pos2((d * x - c * y) / det, (a * y - b * x) / det))
         };
         let shown = generation.generation_box(session, None);
+        // Auto with nothing masked is simply the whole picture: nothing to show
+        let info = session.info();
+        let whole = shown.x == 0 && shown.y == 0 && (shown.width, shown.height) == (info.width, info.height);
+        if !self.editing && shown.auto && whole {
+            return false;
+        }
+        // Esc is Done
+        if self.editing && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.editing = false;
+            self.drag = None;
+            return true;
+        }
         let (x0, y0) = (shown.x as f32, shown.y as f32);
         let (x1, y1) = (x0 + shown.width as f32, y0 + shown.height as f32);
         let corners = [to_window(x0, y0), to_window(x1, y0), to_window(x1, y1), to_window(x0, y1)];

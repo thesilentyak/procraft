@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -102,64 +104,43 @@ internal object GenerationMask {
         Text("The model sees $what", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp))
     }
 
-    /** The box over the canvas while the AI panel is open, with its handles and bar while it's set. */
+    /** A tap on the canvas while the box is set: it's done (the panel opens again). */
+    var finishing by mutableStateOf(false)
+
+    /**
+     * The box over the canvas while the AI panel is open (unless it's simply the whole picture),
+     * with its handles and bar while it's set. Only the handles take touches: fingers still move,
+     * zoom and turn the canvas, and a tap on it is Done.
+     */
     @Composable
     fun Overlay(vm: CanvasViewModel, g: Generation) {
         val s = vm.session ?: return
+        if (finishing) {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                finishing = false
+                boxEditing = false
+                if (vm.panel != Panel.GENERATE) vm.toggle(Panel.GENERATE)
+            }
+        }
         if (vm.panel != Panel.GENERATE && !boxEditing) return
         val tick by ticking()
         var edits by remember { mutableIntStateOf(0) }
+        // the box's corners (canvas pixels) as a drag on a handle began
+        var dragFrom by remember { mutableStateOf<List<Offset>?>(null) }
         val box = remember(tick, edits, vm.hasSelection, Workflows.chosen) { g.generationBox(s, Workflows.chosen) }
         val editing = boxEditing
-        // a drag: from a corner it resizes (the other corner stays), inside it moves, elsewhere it
-        // draws a new box
-        val drag = Modifier.pointerInput(s) {
-            var grab = 0
-            var from = Offset.Zero
-            var start = floatArrayOf(0f, 0f, 0f, 0f)
-            detectDragGestures(
-                onDragStart = { at ->
-                    val b = g.generationBox(s, Workflows.chosen)
-                    start = floatArrayOf(b.x.toFloat(), b.y.toFloat(), (b.x + b.width).toFloat(), (b.y + b.height).toFloat())
-                    val corners = listOf(Offset(start[0], start[1]), Offset(start[2], start[1]), Offset(start[2], start[3]), Offset(start[0], start[3]))
-                    val reach = 28.dp.toPx()
-                    val near = corners.indexOfFirst { (vm.canvasToWindow(it) - at).getDistance() <= reach }
-                    from = vm.windowToCanvas(at) ?: Offset.Zero
-                    grab = when {
-                        near >= 0 -> near + 1
-                        from.x in start[0]..start[2] && from.y in start[1]..start[3] -> 5
-                        else -> 6
-                    }
-                },
-                onDrag = { change, _ ->
-                    change.consume()
-                    val now = vm.windowToCanvas(change.position) ?: return@detectDragGestures
-                    val dx = now.x - from.x
-                    val dy = now.y - from.y
-                    var (x0, y0, x1, y1) = start.toList()
-                    when (grab) {
-                        1 -> { x0 += dx; y0 += dy }
-                        2 -> { x1 += dx; y0 += dy }
-                        3 -> { x1 += dx; y1 += dy }
-                        4 -> { x0 += dx; y1 += dy }
-                        5 -> { x0 += dx; x1 += dx; y0 += dy; y1 += dy }
-                        else -> { x0 = from.x; y0 = from.y; x1 = now.x; y1 = now.y }
-                    }
-                    val (left, right) = minOf(x0, x1) to maxOf(x0, x1)
-                    val (top, bottom) = minOf(y0, y1) to maxOf(y0, y1)
-                    g.setGenerationBox(s, left, top, right - left, bottom - top)
-                    edits++
-                },
-            )
-        }
+        val info = remember(tick) { s.info() }
+        val whole = box.x == 0u && box.y == 0u && box.width == info.width && box.height == info.height
+        if (!editing && box.auto && whole) return
+        val canvasCorners = listOf(
+            Offset(box.x.toFloat(), box.y.toFloat()),
+            Offset((box.x + box.width).toFloat(), box.y.toFloat()),
+            Offset((box.x + box.width).toFloat(), (box.y + box.height).toFloat()),
+            Offset(box.x.toFloat(), (box.y + box.height).toFloat()),
+        )
+        val corners = canvasCorners.map { vm.canvasToWindow(it) }
         Box(Modifier.fillMaxSize()) {
-            Canvas(Modifier.fillMaxSize().then(if (editing) drag else Modifier)) {
-                val corners = listOf(
-                    Offset(box.x.toFloat(), box.y.toFloat()),
-                    Offset((box.x + box.width).toFloat(), box.y.toFloat()),
-                    Offset((box.x + box.width).toFloat(), (box.y + box.height).toFloat()),
-                    Offset(box.x.toFloat(), (box.y + box.height).toFloat()),
-                ).map { vm.canvasToWindow(it) }
+            Canvas(Modifier.fillMaxSize()) {
                 val edge = Path().apply {
                     moveTo(corners[0].x, corners[0].y)
                     for (c in corners.drop(1)) lineTo(c.x, c.y)
@@ -169,38 +150,97 @@ internal object GenerationMask {
                 val width = 1.5.dp.toPx()
                 drawPath(edge, BoxShade, style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash), dash)))
                 drawPath(edge, BoxInk, style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash), 0f)))
-                if (editing) {
-                    for (c in corners) {
-                        drawCircle(Color.White, 9.dp.toPx(), c)
-                        drawCircle(Handle, 7.dp.toPx(), c)
-                    }
-                }
             }
             if (editing) {
+                // a corner sizes it (the opposite one staying); the middle grip moves it; each from
+                // the box as it was when the drag began
+                for (i in 0..3) {
+                    Grip(corners[i], s, onStart = { dragFrom = canvasCorners }) { _, finger ->
+                        val p = vm.windowToCanvas(finger) ?: return@Grip
+                        val opposite = (dragFrom ?: canvasCorners)[(i + 2) % 4]
+                        val (l, r) = minOf(p.x, opposite.x) to maxOf(p.x, opposite.x)
+                        val (t, b) = minOf(p.y, opposite.y) to maxOf(p.y, opposite.y)
+                        g.setGenerationBox(s, l, t, r - l, b - t)
+                        edits++
+                    }
+                }
+                val middle = Offset((corners[0].x + corners[2].x) / 2f, (corners[0].y + corners[2].y) / 2f)
+                Grip(middle, s, move = true, onStart = { dragFrom = canvasCorners }) { began, finger ->
+                    val was = dragFrom ?: return@Grip
+                    val from = vm.windowToCanvas(began) ?: return@Grip
+                    val to = vm.windowToCanvas(finger) ?: return@Grip
+                    g.setGenerationBox(s, was[0].x + to.x - from.x, was[0].y + to.y - from.y, was[2].x - was[0].x, was[2].y - was[0].y)
+                    edits++
+                }
                 Row(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp).clip(RoundedCornerShape(16.dp)).background(Bar).padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     BarButton("Whole picture") {
-                        val (w, h) = s.info().let { it.width.toFloat() to it.height.toFloat() }
-                        g.setGenerationBox(s, 0f, 0f, w, h)
+                        g.setGenerationBox(s, 0f, 0f, info.width.toFloat(), info.height.toFloat())
                         edits++
                     }
                     BarButton("Auto") {
                         g.autoGenerationBox(s)
                         edits++
                     }
-                    BarButton("Done", strong = true) {
-                        boxEditing = false
-                        if (vm.panel != Panel.GENERATE) vm.toggle(Panel.GENERATE)
-                    }
+                    BarButton("Done", strong = true) { finishing = true }
                 }
                 Text(
-                    "Drag a corner to size it, inside to move it, or draw a new one",
+                    "Drag a corner to size it, the middle to move it; two fingers move the canvas",
                     color = Color.White,
                     fontSize = 13.sp,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 108.dp).clip(RoundedCornerShape(10.dp)).background(Bar).padding(horizontal = 12.dp, vertical = 6.dp),
                 )
+            }
+        }
+    }
+
+    /**
+     * A handle at [at] (window pixels), 48 dp to touch: dragged, it tells where it was taken hold
+     * of and where the finger is now (window pixels). [move] draws it as the middle's grip.
+     */
+    @Composable
+    private fun Grip(at: Offset, key: Any, move: Boolean = false, onStart: () -> Unit, dragged: (Offset, Offset) -> Unit) {
+        val reach = 24.dp
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val half = with(density) { reach.toPx() }
+        // the newest place and callbacks, for the drag going on (its handler is made once)
+        val place by androidx.compose.runtime.rememberUpdatedState(at)
+        val begin by androidx.compose.runtime.rememberUpdatedState(onStart)
+        val told by androidx.compose.runtime.rememberUpdatedState(dragged)
+        // where it was taken hold of, and where the finger is, carried from there as it moves
+        var began by remember { mutableStateOf(Offset.Zero) }
+        var held by remember { mutableStateOf(Offset.Zero) }
+        Box(
+            Modifier
+                .offset { androidx.compose.ui.unit.IntOffset((at.x - half).toInt(), (at.y - half).toInt()) }
+                .size(reach * 2)
+                .pointerInput(key, move) {
+                    detectDragGestures(
+                        onDragStart = {
+                            began = place
+                            held = place
+                            begin()
+                        },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            held += amount
+                            told(began, held)
+                        },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(if (move) 26.dp else 20.dp)) {
+                drawCircle(Color.White, size.minDimension / 2f)
+                drawCircle(Handle, size.minDimension / 2f - 2.dp.toPx())
+                if (move) {
+                    val r = size.minDimension / 4f
+                    val c = center
+                    drawLine(Color.White, Offset(c.x - r, c.y), Offset(c.x + r, c.y), 2.dp.toPx())
+                    drawLine(Color.White, Offset(c.x, c.y - r), Offset(c.x, c.y + r), 2.dp.toPx())
+                }
             }
         }
     }

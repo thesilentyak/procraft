@@ -315,6 +315,15 @@ object GenerationUi {
     /** The results tray is up: the canvas takes a touch on it as one outside an open panel. */
     fun trayUp(): Boolean = trayUpState && hasResults()
 
+    /** A tap on the canvas with nothing open: the tray tucks away, and a box being set is done. */
+    fun tapped() {
+        tuck()
+        if (GenerationMask.boxEditing) GenerationMask.finishing = true
+    }
+
+    /** The box is being set: the canvas's touches only move and zoom it (its handles take theirs). */
+    fun boxEditing(): Boolean = GenerationMask.boxEditing
+
     /** Tucks the results tray into its tab (a tap on the canvas, ⌄). */
     fun tuck() {
         trayUpState = false
@@ -421,6 +430,8 @@ object GenerationUi {
         }
         // while it's open the selection shows as the mask, in red
         androidx.compose.runtime.DisposableEffect(vm) {
+            // opened again however it was, the box is no longer being set
+            GenerationMask.boxEditing = false
             vm.aiShowsMask = true
             onDispose { vm.aiShowsMask = false }
         }

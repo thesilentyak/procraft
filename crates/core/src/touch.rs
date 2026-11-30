@@ -668,6 +668,9 @@ pub(crate) struct Touches {
     pen: pen::PenState,
     /// A panel is open over the canvas, and the touch waiting for it to go.
     panel_open: bool,
+    /// Touches only move, zoom and turn the view; a tap is told as a panel's
+    /// ([`CanvasSession::set_touch_view_only`]).
+    view_only: bool,
     held: Option<Held>,
     /// The guide editor is open, what its touch took, and whether the touch has gone past
     /// [`GUIDE_SLOP`].
@@ -772,6 +775,7 @@ impl Default for Touches {
             hover_spread: 0.0,
             pen: pen::PenState::default(),
             panel_open: false,
+            view_only: false,
             held: None,
             guide_editing: false,
             guide_grab: None,
@@ -1313,6 +1317,13 @@ impl CanvasSession {
         self.touches().panel_open = open;
     }
 
+    /// While on, the canvas's touches only move, zoom and turn the view: one finger or the pen does
+    /// nothing, and a tap is told as a tap with a panel open ([`crate::TouchCommand::PanelTapped`]).
+    /// For image generation's box being set, its handles taking their own touches.
+    pub fn set_touch_view_only(&self, on: bool) {
+        self.touches().view_only = on;
+    }
+
     /// Layer Opacity's layer's opacity as dragged, while it is on.
     pub fn touch_layer_opacity(&self) -> Option<f32> {
         self.touches().layer_opacity.map(|(_, opacity)| opacity)
@@ -1495,7 +1506,7 @@ impl CanvasSession {
         {
             t = self.hand_aside(t, Some(id), &mut out);
         }
-        if t.down.len() == 1 && t.panel_open && !pinned {
+        if t.down.len() == 1 && (t.panel_open || t.view_only) && !pinned {
             Self::wait_for_panel(&mut t, kind, first, samples);
         } else if t.down.len() == 1 {
             self.first_down(&mut t, kind, first, &samples, &mut out);
@@ -1569,7 +1580,7 @@ impl CanvasSession {
                 if let Some(held) = t.held.as_mut() {
                     held.moves.extend(samples);
                 }
-                if dist(at, t.down_at) > PANEL_SLOP * t.scale {
+                if !t.view_only && dist(at, t.down_at) > PANEL_SLOP * t.scale {
                     self.held_goes_on(t, true, &mut out);
                 }
             }
@@ -1891,7 +1902,7 @@ impl CanvasSession {
         }
         let mut t = self.touches();
         // a finger waiting for a panel held still: the hold goes on below, the panel staying
-        if t.mode == Mode::Held && t.hold_due.is_some_and(|due| due <= now_ms) {
+        if t.mode == Mode::Held && !t.view_only && t.hold_due.is_some_and(|due| due <= now_ms) {
             self.held_goes_on(t, false, &mut out);
             t = self.touches();
         }
@@ -2659,7 +2670,10 @@ impl CanvasSession {
             Mode::Opacity => self.opacity_lifted(&mut t),
             Mode::Held => {
                 t.held = None;
-                if !cancelled {
+                // with touches only for the view, a drag is no tap
+                let at = last_of(&samples).map_or(t.down_at, |s| (s.x, s.y));
+                let dragged = t.view_only && dist(at, t.down_at) > PANEL_SLOP * t.scale;
+                if !cancelled && !dragged {
                     out.push(TouchCommand::PanelTapped);
                 }
             }
@@ -3904,6 +3918,30 @@ mod tests {
         out.extend(s.touch_up(2, at(340.0, 100.0, 60.0)));
         out.extend(s.touch_up(1, at(100.0, 100.0, 70.0)));
         assert!(!out.contains(&TouchCommand::PanelFades) && !out.contains(&TouchCommand::PanelTapped), "{out:?}");
+        assert!(!painting(&s));
+    }
+
+    #[test]
+    fn with_touches_view_only_nothing_paints_fingers_move_the_view_and_a_tap_is_told() {
+        let s = session();
+        s.set_touch_view_only(true);
+        for kind in [PointerKind::Finger, PointerKind::Stylus] {
+            s.touch_down(1, kind, at(100.0, 100.0, 0.0));
+            let mut out = s.touch_move(1, at(200.0, 150.0, 20.0));
+            out.extend(s.touch_tick(1000.0));
+            out.extend(s.touch_up(1, at(220.0, 150.0, 1100.0)));
+            assert!(!painting(&s), "{kind:?}");
+            assert!(!out.contains(&TouchCommand::PanelFades) && !out.contains(&TouchCommand::PanelTapped), "{out:?}");
+            assert!(!out.iter().any(|c| matches!(c, TouchCommand::Pick { .. })), "{out:?}");
+        }
+        let out = s.touch_down(1, PointerKind::Finger, at(100.0, 100.0, 2000.0));
+        assert!(out.is_empty());
+        assert!(s.touch_up(1, at(101.0, 100.0, 2050.0)).contains(&TouchCommand::PanelTapped));
+        s.touch_down(1, PointerKind::Finger, at(100.0, 100.0, 3000.0));
+        s.touch_down(2, PointerKind::Finger, at(300.0, 100.0, 3010.0));
+        assert!(s.touch_move(2, at(340.0, 100.0, 3030.0)).contains(&TouchCommand::ViewMoved));
+        s.touch_up(2, at(340.0, 100.0, 3060.0));
+        s.touch_up(1, at(100.0, 100.0, 3070.0));
         assert!(!painting(&s));
     }
 

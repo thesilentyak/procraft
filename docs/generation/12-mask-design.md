@@ -47,9 +47,13 @@ The panel's **SELECTION** part becomes **MASK & BOX**, always there:
 
 - **Auto** (the starting point, and back to it with a tap): the mask with room around it (as
   today's context box), or the whole canvas when there's no mask.
-- **Set…** tucks the panel away and shows the box with handles at its corners and sides: drag them
-  to size it, drag inside to move it. A small bar: **Whole picture**, **Auto**, **Done**. It keeps
-  inside the canvas; on pixel art it moves in whole pixels.
+- **Set…** tucks the panel away and shows the box with handles at its corners and a grip in its
+  middle: drag a corner to size it, the grip to move it. Only the handles take touches: two fingers
+  still move, zoom and turn the canvas, one finger or the pen does nothing, and a tap on the canvas
+  is Done (`CanvasSession::set_touch_view_only`). A small bar: **Whole picture**, **Auto**,
+  **Done** (Esc on the desktop). It keeps inside the canvas; on pixel art it moves in whole pixels.
+- The dashed box shows only when it isn't simply the whole picture (Auto with nothing masked
+  isn't shown). Opening the panel again ends setting it.
 - The box stays as set while the panel is used again and again, until Auto, or the canvas size
   changes.
 - **Every** style and workflow uses it: the model is given only what's in the box, made at its
