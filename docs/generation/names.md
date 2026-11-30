@@ -31,9 +31,9 @@ when something gets a name, and change it here first when a name changes.
 | **Steps** | How closely a control layer is followed. | "Loose", "Balanced", "Close", "Strict" |
 | **Strength** | How much a run changes: 100 % makes a new picture; less refines what's there. | "Strength", "New image" |
 | **Generation resolution** | How big the picture is made. | "Draft", "Normal", "Quality" |
-| **Mask brush** (`12-mask-design.md`) | The pen while masking: paints a see-through red over what the AI may change. It paints the selection. | "Mask · paint what changes", "Paint", "Erase" |
-| **Mask bar** | The bar at the bottom centre while masking: Paint or Erase, size, Invert, Clear, Done. | "Done" |
-| **Mask** (the popover's part) | Replaces the SELECTION part: the Mask button, or Edit, Invert, Clear and the modes. | "MASK", "Edit" |
+| **Mask** (a way of selecting, `12-mask-design.md`) | The selection tool's fifth way: what would paint paints the selection, shown as a see-through red over what the AI may change. | "Mask" |
+| **Mask & box** | The AI panel's part that replaced SELECTION: the Mask button, Invert, Clear, the modes, and the box. | "MASK & BOX" |
+| **Box** | What the model is given, apart from the mask: Auto (the mask with room round it, or the whole canvas) or set by dragging. Shown as a dashed frame while the AI panel is open. | "Box", "Auto", "Set…", "Whole picture" |
 | **Mode** (selection mode) | What a run does inside a selection. | "Fill", "Add", "Remove", "Expand" |
 | **Seed** | The number a run starts from; the same seed and settings give the same picture. | "Seed" |
 
