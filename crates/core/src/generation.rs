@@ -2048,7 +2048,7 @@ pub(crate) fn layer_name(prompt: &str) -> String {
 fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srgb: Option<&Lut>) -> Option<Kept> {
     // a workflow's picture goes where its Output node says, at the run's area's size, named as it
     // asks; it's masked by the selection only where it lines up with the area
-    let (area, name, masked) = match &result.place {
+    let (area, name, mut masked) = match &result.place {
         Some(place) => {
             let x0 = i32::try_from(place.x).unwrap_or(0);
             let y0 = i32::try_from(place.y).unwrap_or(0);
@@ -2122,6 +2122,16 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
             let end = run.reference_end.as_deref().filter(|e| same_size(e)).unwrap_or(reference);
             procraft_engine::pixel::mend(&mut picture.rgba, &reference.rgba, &end.rgba, picture.width, picture.height);
         }
+        // animated within a selection: only the selection moves; outside it every frame keeps the
+        // picture it was made from (an in-between's two ends differ, so it's still cut to the mask)
+        if masked
+            && run.reference_end.is_none()
+            && let (Some(mask), Some(reference)) = (&run.mask, run.reference.as_deref().filter(|r| same_size(r)))
+            && mask.len() * 4 == picture.rgba.len()
+        {
+            keep_outside(&mut picture.rgba, &reference.rgba, mask);
+            masked = false;
+        }
     }
     let thumbnail = thumbnail(&picture)?;
     let mut pixels = picture.rgba;
@@ -2154,6 +2164,26 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
         frames: 1,
         insert_after: run.insert_after,
     })
+}
+
+/// Puts `still`'s pixels into `frame` (both straight RGBA, the same size) wherever `mask` (one byte
+/// per pixel) is off, blending where it's partly on.
+fn keep_outside(frame: &mut [u8], still: &[u8], mask: &[u8]) {
+    for ((px, old), &m) in frame.as_chunks_mut::<4>().0.iter_mut().zip(still.as_chunks::<4>().0).zip(mask) {
+        let new = *px;
+        let (m, k) = (u32::from(m), 255 - u32::from(m));
+        let alpha = (u32::from(new[3]) * m + u32::from(old[3]) * k + 127) / 255;
+        if alpha == 0 {
+            *px = [0; 4];
+            continue;
+        }
+        let weight = |i: usize| {
+            let (n, o) = (new.get(i).copied().unwrap_or(0), old.get(i).copied().unwrap_or(0));
+            let sum = u32::from(n) * u32::from(new[3]) * m + u32::from(o) * u32::from(old[3]) * k;
+            (sum / (alpha * 255)).min(255) as u8
+        };
+        *px = [weight(0), weight(1), weight(2), alpha.min(255) as u8];
+    }
 }
 
 /// The pictures one run's animation output sent, as one result: each kept as a picture is, their
@@ -2703,6 +2733,50 @@ mod tests {
         assert_eq!(at(&px, 200, 30, 30), [255, 0, 0, 255], "inside the mask");
         assert_eq!(at(&px, 200, 170, 170), [255, 255, 255, 255], "outside it stays clear");
         assert_eq!(s.shared.lock().doc.layer(LayerId(id)).unwrap().name, "Generated · test");
+    }
+
+    #[test]
+    fn animating_within_a_selection_keeps_the_sprite_outside_it() {
+        // a 4 × 2 sprite: a red head on top, a blue body below; only the body is selected
+        let (width, height) = (4u32, 2u32);
+        let sprite = [[255u8, 0, 0, 255]; 4].into_iter().chain([[0, 0, 255, 255]; 4]).flatten().collect();
+        let sprite = Arc::new(Picture::new(width, height, sprite).unwrap());
+        let mask = [0u8, 0, 0, 0, 255, 255, 255, 255].to_vec();
+        let run = Running {
+            id: 0,
+            area: IRect::new(0, 0, width as i32, height as i32),
+            mask: Some(mask),
+            name: "walk".to_owned(),
+            taken: 0,
+            previews: 0,
+            preview: None,
+            extract: None,
+            colours: None,
+            reference: Some(sprite),
+            reference_end: None,
+            backdrop: None,
+            insert_after: None,
+        };
+        // the model's frame: the head gone, the body moved one pixel right
+        let frame = [[0u8, 0, 0, 0]; 4]
+            .into_iter()
+            .chain([[0, 0, 0, 0], [0, 0, 255, 255], [0, 0, 255, 255], [0, 0, 255, 255]])
+            .flatten()
+            .collect();
+        let place = procraft_diffusion::workflow::OutputPlace {
+            node: "9".to_owned(),
+            name: String::new(),
+            x: 0,
+            y: 0,
+            animation: true,
+        };
+        let picture = Picture::new(width, height, frame).unwrap();
+        let result = procraft_diffusion::RunResult { seed: 1, picture, generated: (width, height), place: Some(place) };
+        let kept = keep(1, &result, &run, None).unwrap();
+        let pixels = kept.pixels.as_deref().unwrap();
+        assert_eq!(pixels.get(..16), Some([255u8, 0, 0, 255].repeat(4).as_slice()), "the head kept");
+        assert_eq!(pixels.get(16..20), Some([0u8, 0, 0, 0].as_slice()), "the body moved off its left");
+        assert_eq!(pixels.get(28..32), Some([0u8, 0, 255, 255].as_slice()));
     }
 
     #[test]

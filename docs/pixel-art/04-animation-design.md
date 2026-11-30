@@ -215,3 +215,8 @@ Built 2026-11-27 (`crates/engine/src/animation.rs`'s tags, `crates/core/src/anim
   `pixel::backdrop_left_in`: the colour the snapper's cleared pixels kept under their zero alpha
   (falling back to the colour sent). On the replays every pocket went and the steadying is
   untouched.
+- 2026-11-29, animating within a selection (the monk: the head selected out came back headless):
+  the frames were cut to the selection, so what was outside it went clear. Now, for Animate with
+  AI, outside the selection every frame keeps the sprite it was made from, pixel for pixel; only
+  the selection moves. In-betweens are still cut to it (their two ends differ). This is the
+  "Keep still" idea, which became the mask brush (`docs/generation/11-mask-proposal.md`).
