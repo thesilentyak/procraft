@@ -685,6 +685,12 @@ object GenerationUi {
                 val size = g.sizeFor(session, resolution, style)
                 Text(planText(size), color = Dim, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp))
             }
+            } else {
+                // a workflow: the mask and the box too (it's given the box, cut to the mask)
+                Label("MASK & BOX")
+                GenerationMask.MaskRow(vm)
+                GenerationMask.BoxRow(vm, g)
+                Spacer(Modifier.height(4.dp))
             }
         }
         Column(Modifier.padding(bottom = 16.dp)) {
