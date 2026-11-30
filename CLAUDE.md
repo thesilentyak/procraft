@@ -240,8 +240,17 @@ Package `io.github.hekel1989.procraftdiffusion.debug` (the old ProCraft debug ap
   (±1 px micro-wobble lock, active in both Auto and Off). 2026-11-29: the backdrop is the key
   colour farthest from the sprite's, and frames are first cleared of the backdrop's whole family
   (pockets, shadows, blends: `pixel::key_backdrop`) and of strays stuck to the edge, then snapped
-  and steadied, then mended (`pixel::mend`); see 04-animation-design's tuning notes. Next to
-  design: Keep still.
+  and steadied, then mended (`pixel::mend`); see 04-animation-design's tuning notes. Each frame
+  is keyed with its own backdrop (`pixel::backdrop_left_in`: the model sometimes drifts it).
+- **The mask and the box** (M10, `docs/generation/11-mask-proposal.md`, `12-mask-design.md`):
+  built 2026-11-29. Mask is the selection tool's fifth way (`SelectKind::Mask`,
+  `crates/core/src/mask_brush.rs`): what would paint paints the selection, soft (whole pixels on
+  pixel art), shown in red (`SelectionLook::Wash`) with Mask chosen or the AI panel open. The box
+  (`generation_box.rs`) is what the model is given, apart from the mask: Auto or set by dragging,
+  used by every style and workflow (`WorkflowInputs::area`); workflows get the mask softened.
+  The AI panel's MASK & BOX part (`GenerationMask.kt`, `desktop/src/generation_box.rs`).
+  Animate with AI inside a mask keeps the sprite outside it. Checked on the desktop; the tablet
+  next.
 
 ## Working with DeepSeek (optional)
 

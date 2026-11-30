@@ -39,6 +39,8 @@ mod gallery;
 #[cfg(feature = "generation")]
 mod generation;
 #[cfg(feature = "generation")]
+mod generation_box;
+#[cfg(feature = "generation")]
 mod generation_studio;
 #[cfg(feature = "generation")]
 mod generation_styles;

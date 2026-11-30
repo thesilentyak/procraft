@@ -291,7 +291,9 @@ impl Selection {
         #[cfg(feature = "generation")]
         let generate = buttons.len();
         #[cfg(feature = "generation")]
-        buttons.push(Button::new(&crate::generation::GENERATE, "Generate", 44.0).enabled(has));
+        buttons.push(
+            Button::new(&crate::generation::GENERATE, "Generate", 44.0).enabled(has || self.kind == SelectKind::Mask),
+        );
         buttons.push(Button::new(&icons::CLEAR_SELECTION, "Clear", 44.0).enabled(has || drawing));
         let tapped = floating_toolbar(ctx, look, "selection toolbar", BUTTON_ROOMY, &segments, &buttons, 41.0);
         match tapped {

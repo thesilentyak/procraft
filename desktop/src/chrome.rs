@@ -371,6 +371,14 @@ pub fn top_bar_halves(
                     (BarButton::Selection, &icons::SELECTION, 33.0, lit.selection),
                     (BarButton::Transform, &icons::TRANSFORM, 44.0, lit.transform),
                 ];
+                // image generation's button after Transform, as on the whole bar (its room is in
+                // `half_length`)
+                #[cfg(feature = "generation")]
+                let actions = {
+                    let mut all = actions.to_vec();
+                    all.push((BarButton::Generate, &crate::generation::GENERATE, 40.0, lit.generate));
+                    all
+                };
                 for (which, icon, glyph, on) in actions {
                     let rect = next(pc::BAR_BUTTON_WIDTH);
                     tap(ui, which, rect);
@@ -378,6 +386,12 @@ pub fn top_bar_halves(
                     let disc = mix(argb(pc::ACTION_DISC), argb(pc::BAR_GLYPH_SELECTED), l);
                     ui.painter().circle_filled(rect.center(), pc::ACTION_DISC_SIZE / 2.0, disc);
                     look.icon(ui, icon, rect.center(), glyph, mix(argb(pc::ACTION_GLYPH), Color32::WHITE, l));
+                    #[cfg(feature = "generation")]
+                    if which == BarButton::Generate
+                        && let Some(done) = lit.generating
+                    {
+                        progress_ring(ui, rect.center(), pc::ACTION_DISC_SIZE / 2.0 + 2.5, done);
+                    }
                 }
             } else {
                 let tools = [

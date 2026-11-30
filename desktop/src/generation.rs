@@ -118,6 +118,10 @@ pub enum Asked {
 
 /// The Generate popover's and results bar's state, and the app's [`Generation`].
 pub struct GenerationUi {
+    /// The Mask button was tapped (`take_mask`), and the box being set over the canvas.
+    mask_tapped: bool,
+    box_set_tapped: bool,
+    box_editor: crate::generation_box::BoxEditor,
     pub generation: Arc<Generation>,
     pub settings: GenerationSettings,
     /// The settings changed and are to be kept.
@@ -293,6 +297,9 @@ impl GenerationUi {
             preview_prompt: crate::generation_studio::PREVIEW_PROMPT.to_owned(),
             styles_problem: None,
             notes_error: None,
+            mask_tapped: false,
+            box_set_tapped: false,
+            box_editor: Default::default(),
         }
     }
 
@@ -468,7 +475,8 @@ impl GenerationUi {
     fn form_height(&self) -> f32 {
         let error =
             if self.state.error.is_some() || self.notes_error.is_some() || self.style_blocked { 40.0 } else { 0.0 };
-        let selection = if self.selection.is_some() { 70.0 } else { 0.0 };
+        // the mask & box part: its label, the mask's row, the modes with a mask, the box's row
+        let selection = 22.0 + 48.0 + if self.selection.is_some() { 48.0 } else { 0.0 } + 66.0;
         let controls = 22.0 + CONTROL_ROW * self.controls.len() as f32 + ADD_ROW + 10.0;
         let strip = crate::generation_tags::STRIP_HEIGHT + crate::generation_tags::STRIP_GAP;
         56.0 + 22.0
@@ -774,11 +782,13 @@ impl GenerationUi {
             }
             y += ADD_ROW + 6.0;
         }
-        // the selection's mode, the guessed one until the user picks another
+        // the mask (the selection, painted with the selection tool's Mask) and, with one, its mode,
+        // the guessed one until the user picks another
+        label(ui, pos2(left + 2.0, y), "MASK & BOX");
+        y += 22.0;
+        y = self.mask_row(ui, session, left, right, y);
         if let Some(selection) = self.selection {
             let chosen = self.mode.unwrap_or(selection.mode);
-            label(ui, pos2(left + 2.0, y), "SELECTION");
-            y += 22.0;
             let seg = Rect::from_min_max(pos2(left, y), pos2(right, y + 40.0));
             ui.painter().rect_filled(seg, 12.0, argb(ROW));
             let cell_w = (seg.width() - 6.0) / MODES.len() as f32;
@@ -799,6 +809,7 @@ impl GenerationUi {
             }
             y += 48.0;
         }
+        y = self.box_row(ui, session, left, right, y);
         // strength
         let value = if self.strength >= 1.0 {
             "New image".to_owned()
@@ -1824,6 +1835,102 @@ fn chevron(painter: &egui::Painter, at: egui::Pos2, up: bool, colour: Color32) {
 }
 
 /// A label over a part of the form.
+impl GenerationUi {
+    /// Mask (or, with one, Edit mask, Invert and Clear), at `y`; returns where the next row goes.
+    fn mask_row(&mut self, ui: &Ui, session: &CanvasSession, left: f32, right: f32, y: f32) -> f32 {
+        let has = self.selection.is_some();
+        let cells: &[(&str, f32)] = if has {
+            &[("Edit mask", 1.3), ("Invert", 1.0), ("Clear", 1.0)]
+        } else {
+            &[("Mask · paint what changes", 1.0)]
+        };
+        let total: f32 = cells.iter().map(|c| c.1).sum();
+        let room = right - left - 6.0 * (cells.len() as f32 - 1.0);
+        let mut x = left;
+        for (i, &(words, share)) in cells.iter().enumerate() {
+            let cell = Rect::from_min_size(pos2(x, y), vec2(room * share / total, 40.0));
+            x = cell.right() + 6.0;
+            ui.painter().rect_filled(cell, 12.0, argb(ROW));
+            text(ui.painter(), cell.center(), Align2::CENTER_CENTER, words, 14.0, Weight::Regular, argb(INK));
+            if ui.interact(cell, ui.scope_id().with(("mask", i)), Sense::click()).clicked() {
+                match words {
+                    "Invert" => session.select_invert(),
+                    "Clear" => session.select_none(),
+                    _ => self.mask_tapped = true,
+                }
+            }
+        }
+        y + 48.0
+    }
+
+    /// Box: Auto or Set…, and what the model sees, at `y`; returns where the next row goes.
+    fn box_row(&mut self, ui: &Ui, session: &CanvasSession, left: f32, right: f32, y: f32) -> f32 {
+        let shown = self.generation.generation_box(session, None);
+        let seg = Rect::from_min_max(pos2(left, y), pos2(right, y + 40.0));
+        ui.painter().rect_filled(seg, 12.0, argb(ROW));
+        let cell_w = (seg.width() - 6.0) / 2.0;
+        for (i, (auto, words)) in [(true, "Auto"), (false, "Set…")].into_iter().enumerate() {
+            let cell = Rect::from_min_max(
+                pos2(seg.left() + 3.0 + i as f32 * cell_w, seg.top() + 3.0),
+                pos2(seg.left() + 3.0 + (i + 1) as f32 * cell_w - 2.0, seg.bottom() - 3.0),
+            );
+            let on = shown.auto == auto;
+            if on {
+                ui.painter().rect_filled(cell, 9.0, argb(pc::ACCENT));
+            }
+            let ink = if on { Color32::WHITE } else { argb(DIM) };
+            text(ui.painter(), cell.center(), Align2::CENTER_CENTER, words, 14.0, Weight::Medium, ink);
+            if ui.interact(cell, ui.scope_id().with(("box", i)), Sense::click()).clicked() {
+                if auto {
+                    self.generation.auto_generation_box(session);
+                } else {
+                    self.box_editor.editing = true;
+                    self.box_set_tapped = true;
+                }
+            }
+        }
+        let what = if shown.auto && self.selection.is_none() {
+            "The model sees the whole picture".to_owned()
+        } else {
+            format!("The model sees {} × {}", shown.width, shown.height)
+        };
+        text(ui.painter(), pos2(left + 4.0, y + 46.0), Align2::LEFT_TOP, &what, 12.0, Weight::Regular, argb(DIM));
+        y + 66.0
+    }
+
+    /// The Mask button was tapped: the selection tool is to open on Mask.
+    pub fn take_mask(&mut self) -> bool {
+        std::mem::take(&mut self.mask_tapped)
+    }
+
+    /// The box over the canvas while the popover is open (`popover_open`) or the box is being set,
+    /// with its handles and bar then. True when the box is done being set (the popover opens again).
+    pub fn box_overlay(
+        &mut self,
+        ctx: &egui::Context,
+        look: &Look,
+        session: &CanvasSession,
+        popover_open: bool,
+    ) -> bool {
+        self.box_editor.show(ctx, look, session, &self.generation, popover_open)
+    }
+
+    /// Set… was tapped: the popover is to tuck away while the box is set.
+    pub fn take_box_set(&mut self) -> bool {
+        std::mem::take(&mut self.box_set_tapped)
+    }
+
+    /// The box is being set.
+    pub fn box_editing(&self) -> bool {
+        self.box_editor.editing
+    }
+
+    /// The box stops being set (the popover opened again some other way).
+    pub fn end_box_editing(&mut self) {
+        self.box_editor.editing = false;
+    }
+}
+
 fn label(ui: &Ui, at: egui::Pos2, words: &str) {
     text(ui.painter(), at, Align2::LEFT_TOP, words, 12.0, Weight::Medium, argb(LABEL));
 }

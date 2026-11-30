@@ -888,7 +888,10 @@ impl Generation {
     pub fn size_for(&self, session: &CanvasSession, resolution: GenerationResolution, style: String) -> SizeInfo {
         let server = self.worker.server();
         let selection = selection_bounds(session);
+        let set_box = self.box_set(session);
         let (width, height) = match selection {
+            // the box the person set is what's made
+            _ if let Some([_, _, width, height]) = set_box => (width, height),
             Some((bounds, canvas)) => {
                 let [_, _, width, height] = context_box(bounds, canvas);
                 (width, height)

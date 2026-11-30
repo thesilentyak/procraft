@@ -1207,6 +1207,31 @@ impl Interface {
             self.selection.close(session);
             self.open = Some(Popover::Generate);
         }
+        // the mask and the box (docs/generation/12-mask-design.md): the selection shows in red while
+        // the popover is open; its Mask button opens the selection tool on Mask; Set… tucks it away
+        // while the box is set, Done brings it back
+        #[cfg(feature = "generation")]
+        {
+            let open = self.open == Some(Popover::Generate);
+            self.selection.set_ai_open(session, open || self.generation.box_editing());
+            if self.generation.take_mask() {
+                self.selection.choose_mask();
+                if self.selection.on {
+                    self.open = None;
+                    self.selection.open(session);
+                } else {
+                    self.toggle_selection(session);
+                }
+            } else if self.generation.take_box_set() {
+                self.open = None;
+            } else if open {
+                self.generation.end_box_editing();
+            }
+            let open = self.open == Some(Popover::Generate);
+            if self.generation.box_overlay(&ctx, &self.look, session, open) {
+                self.open = Some(Popover::Generate);
+            }
+        }
         // the results tray, out of the way of the modes' own bars
         #[cfg(feature = "generation")]
         if !self.transform.on && !self.selection.on && session.adjustment_shown().adjustment.is_none() {

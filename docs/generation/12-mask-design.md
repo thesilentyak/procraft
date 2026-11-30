@@ -1,6 +1,6 @@
 # The mask brush and the box: design
 
-Status: **design, waiting for the user's OK** (2026-11-29). From `11-mask-proposal.md` and the
+Status: **final**, agreed 2026-11-29; **built 2026-11-29** (M10), kept up to date as built. From `11-mask-proposal.md` and the
 user's notes after the first draft (2026-11-29):
 
 - the brush paints **what changes**, and Invert gives the other way;
@@ -157,3 +157,10 @@ The same in egui.
 - 2026-11-29: no pressure, no opacity, one mask. Later if missed.
 - 2026-11-29: no Z-Image blending work.
 - 2026-11-29: Animate with AI already keeps the sprite outside the selection (built ahead).
+- 2026-11-29, built: erasing takes away what it covers (painting keeps the most of the dab and
+  what's there), so erasing along a painted stroke clears it. With Mask chosen, core reports the
+  mask brush's size and width as the side bar's slider (`CanvasInfo`), so both apps' sliders and
+  the desktop's [ and ] size it with no hooks of their own. A box set on a canvas since resized is
+  Auto again. The box is drawn and dragged in the apps (Compose and egui overlays), not by core.
+  Workflows are given the mask softened in `Workflow::prepare` (`soften`). The desktop's split top
+  bar (Edit layout) had no AI button: fixed in `chrome.rs`.
