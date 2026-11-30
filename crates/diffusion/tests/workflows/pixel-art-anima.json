@@ -33,6 +33,16 @@
       "max": 10000000000.0
     }
   },
+  "5": {
+    "class_type": "ETN_Parameter",
+    "inputs": {
+      "name": "Strength",
+      "type": "number",
+      "default": "1.0",
+      "min": 0.6,
+      "max": 1.0
+    }
+  },
   "10": {
     "class_type": "ComfyMathExpression",
     "inputs": {
@@ -141,10 +151,15 @@
       ]
     }
   },
-  "25": {
-    "class_type": "EmptyLatentImage",
+  "15": {
+    "class_type": "ImageScale",
     "inputs": {
-      "batch_size": 1,
+      "upscale_method": "nearest-exact",
+      "crop": "disabled",
+      "image": [
+        "1",
+        0
+      ],
       "width": [
         "11",
         1
@@ -155,6 +170,19 @@
       ]
     }
   },
+  "25": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": [
+        "15",
+        0
+      ],
+      "vae": [
+        "22",
+        0
+      ]
+    }
+  },
   "26": {
     "class_type": "KSampler",
     "inputs": {
@@ -162,7 +190,6 @@
       "cfg": 4.0,
       "sampler_name": "euler_ancestral",
       "scheduler": "normal",
-      "denoise": 1.0,
       "model": [
         "20",
         0
@@ -181,6 +208,10 @@
       ],
       "latent_image": [
         "25",
+        0
+      ],
+      "denoise": [
+        "5",
         0
       ]
     }

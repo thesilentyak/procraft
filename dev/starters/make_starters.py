@@ -630,7 +630,13 @@ def pixel_from_anima():
     megapixel, the canvas's shape blown up by a whole number, on green (so a character's white
     parts survive); SpriteFusion's Pixel Snapper takes it back to the canvas's pixels (the most
     common colour of each block, a limited palette or the one given, the green keyed out
-    everywhere, gaps between arm and body included)."""
+    everywhere, gaps between arm and body included).
+
+    Strength (denoise): at 100 % a new picture from the prompt; lower, it starts from what's on the
+    canvas (blown up by the same whole number, its pixels kept sharp) and keeps more of it the
+    lower it goes. Tried 2026-11-30 on a 64 px mushroom: 92 % a new mushroom in its place, 85 %
+    redrawn in the same pose, 75 % the same drawing with new shading, 60 % and less hardly
+    changed; so the slider starts at 60 %."""
     unet = "anima-base-v1.0.safetensors"
     nodes = []
 
@@ -655,6 +661,9 @@ def pixel_from_anima():
     node(4, "ETN_Parameter", ["Palette", "text", "", -1e10, 1e10], {}, [("value", "*")],
          api_widgets={"name": "Palette", "type": "text", "default": "", "min": -1e10, "max": 1e10},
          title="Palette: hex colours, or empty (from the app)", pos=(0, 400))
+    node(5, "ETN_Parameter", ["Strength", "number", "1.0", 0.6, 1.0], {}, [("value", "*")],
+         api_widgets={"name": "Strength", "type": "number", "default": "1.0", "min": 0.6, "max": 1.0},
+         title="Strength: 1 a new picture, lower keeps more of the canvas (from the app)", pos=(0, 300))
     canvas_w, canvas_h = (1, 1), (1, 2)
     math(10, "max(1, floor(1024 / max(a, b)))", {"a": canvas_w, "b": canvas_h}, "Pixels of picture a canvas pixel", (400, 600))
     math(11, "ceil(a * b / 16) * 16", {"a": canvas_w, "b": (10, 1)}, "Picture width", (400, 800))
@@ -677,12 +686,17 @@ def pixel_from_anima():
     negative = "worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text"
     node(24, "CLIPTextEncode", [negative], {"clip": (21, 0)}, [("CONDITIONING", "CONDITIONING")],
          api_widgets={"text": negative}, pos=(1200, 200))
-    node(25, "EmptyLatentImage", [1024, 1024, 1], {"width": (11, 1), "height": (12, 1)}, [("LATENT", "LATENT")],
-         widget_links=["width", "height"], api_widgets={"batch_size": 1}, pos=(1200, 400))
+    # the canvas blown up to the picture's size, its pixels kept sharp, as where the picture starts
+    # (at strength 1 it's all noise: a new picture)
+    node(15, "ImageScale", ["nearest-exact", 1024, 1024, "disabled"], {"image": (1, 0), "width": (11, 1), "height": (12, 1)},
+         [("IMAGE", "IMAGE")], widget_links=["width", "height"],
+         api_widgets={"upscale_method": "nearest-exact", "crop": "disabled"}, title="The canvas, blown up", pos=(800, 680))
+    node(25, "VAEEncode", [], {"pixels": (15, 0), "vae": (22, 0)}, [("LATENT", "LATENT")], pos=(1200, 400))
     node(26, "KSampler", [0, "fixed", 30, 4.0, "euler_ancestral", "normal", 1.0],
-         {"model": (20, 0), "seed": (1, 3), "positive": (23, 0), "negative": (24, 0), "latent_image": (25, 0)},
-         [("LATENT", "LATENT")], widget_links=["seed"],
-         api_widgets={"steps": 30, "cfg": 4.0, "sampler_name": "euler_ancestral", "scheduler": "normal", "denoise": 1.0},
+         {"model": (20, 0), "seed": (1, 3), "positive": (23, 0), "negative": (24, 0), "latent_image": (25, 0),
+          "denoise": (5, 0)},
+         [("LATENT", "LATENT")], widget_links=["seed", "denoise"],
+         api_widgets={"steps": 30, "cfg": 4.0, "sampler_name": "euler_ancestral", "scheduler": "normal"},
          pos=(1600, 0))
     node(27, "VAEDecode", [], {"samples": (26, 0), "vae": (22, 0)}, [("IMAGE", "IMAGE")], pos=(1600, 400))
     node(28, "SpriteFusionPixelSnapper",

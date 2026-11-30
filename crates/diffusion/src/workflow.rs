@@ -1004,11 +1004,17 @@ mod tests {
         let w = Workflow::parse("Anima pixels", include_str!("../tests/workflows/pixel-art-anima.json")).unwrap();
         let params = w.parameters(&Map::new());
         let names: Vec<_> = params.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["Colours", "Palette", "Prompt"]);
+        assert_eq!(names, ["Colours", "Palette", "Prompt", "Strength"]);
         assert_eq!(params[0].kind, ParamKind::Number { min: Some(4.0), max: Some(256.0), integer: true });
+        assert_eq!(params[3].kind, ParamKind::Number { min: Some(0.6), max: Some(1.0), integer: false });
         let run = inputs(&[("Prompt", ParamValue::Text("a fox knight".into()))]);
         let prepared = w.prepare(&params, &run, &Map::new()).unwrap();
         assert_eq!(input(&prepared, "StringConcatenate", "string_b"), "a fox knight");
+        // a new picture unless Strength says otherwise; lower starts from the canvas blown up
+        assert_eq!(input(&prepared, "KSampler", "denoise"), 1.0);
+        assert_eq!(input(&prepared, "ImageScale", "upscale_method"), "nearest-exact");
+        let run = inputs(&[("Prompt", ParamValue::Text("a fox knight".into())), ("Strength", ParamValue::Number(0.8))]);
+        assert_eq!(input(&w.prepare(&params, &run, &Map::new()).unwrap(), "KSampler", "denoise"), 0.8);
         assert_eq!(input(&prepared, "KSampler", "seed"), 7);
         assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_width"), 64);
         assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_height"), 48);
