@@ -32,8 +32,11 @@ The first use that asked for it: animating a sprite while its head stays exactly
   colours matched: 03-design B). The mask brush's own edge is soft, so the blend is gentle.
 - **Animate with AI** moves only the red part; every frame keeps the rest pixel for pixel as it
   was drawn. *(Built ahead, 2026-11-29: a selection while animating already does this.)*
-- **Pixel art**: the brush paints whole pixels with a hard edge (the pixel pencil's shape), and
-  nothing is softened.
+- **Pixel art**: the brush paints whole pixels with a hard edge (the pixel pencil's shape), since
+  the canvas has no half pixels. The blending still happens, where the model works: the sprite
+  goes to it blown up to about a megapixel, so the mask goes blown up too, and is grown and
+  softened there like any picture's, letting the redrawn part blend in. Snapping back to the
+  canvas's pixels and colours then turns that soft blend into whole pixels on the palette.
 - Workflows decide their own blending. The starters that take a selection (Z-Image's "paint over",
   MiniMax's "edit") get the same grow, soften and blend-back steps as Anima's path, so they blend
   too.
