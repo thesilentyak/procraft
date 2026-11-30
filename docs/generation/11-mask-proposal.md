@@ -1,6 +1,6 @@
 # The mask brush: proposal
 
-Status: **proposal, waiting for the user's OK** (2026-11-29). Agreed so far in conversation: the
+Status: **final** (agreed 2026-11-29); the design is `12-mask-design.md`. Agreed so far in conversation: the
 mask brush paints **what changes** (as in Invoke), and it has an **Invert**. It replaces the
 earlier idea "Keep still" (`docs/pixel-art/04-animation-design.md`), which is the same thing seen
 from the other side.
