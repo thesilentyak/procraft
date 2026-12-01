@@ -242,6 +242,8 @@ Package `io.github.hekel1989.procraftdiffusion.debug` (the old ProCraft debug ap
   (pockets, shadows, blends: `pixel::key_backdrop`) and of strays stuck to the edge, then snapped
   and steadied, then mended (`pixel::mend`); see 04-animation-design's tuning notes. Each frame
   is keyed with its own backdrop (`pixel::backdrop_left_in`: the model sometimes drifts it).
+  2026-12-01: still pictures get the same: sent on the backdrop, keyed (pockets too) by the app,
+  then snapped to the palette (Auto and Paste no longer go to the snapper for stills).
 - **The mask and the box** (M10, `docs/generation/11-mask-proposal.md`, `12-mask-design.md`):
   built 2026-11-29. Mask is the selection tool's fifth way (`SelectKind::Mask`,
   `crates/core/src/mask_brush.rs`): what would paint paints the selection, soft (whole pixels on

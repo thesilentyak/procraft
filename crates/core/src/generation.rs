@@ -499,9 +499,12 @@ struct Running {
     reference_end: Option<Arc<Picture>>,
     /// For an in-between animation, the First frame's layer id to insert the middle frames after.
     insert_after: Option<u64>,
-    /// On a pixel art canvas, the colour an animation's frames were laid on for the model: all of
-    /// its family is taken away from the frames that come back.
+    /// On a pixel art canvas, the colour an animation's frames (or a workflow's picture) were laid
+    /// on for the model: all of its family is taken away from what comes back.
     backdrop: Option<[u8; 3]>,
+    /// A pixel art workflow's still picture is put on `colours` (Palette Auto or Paste); with
+    /// Palette Off they only keep the sprite's own colours from being taken for the backdrop.
+    snap: bool,
 }
 
 /// What a trace run makes: the kind of lines, and the control layer they go into.
@@ -607,6 +610,7 @@ impl Generation {
             reference: None,
             reference_end: None,
             backdrop: None,
+            snap: false,
             insert_after: None,
         });
         artwork.error = None;
@@ -625,6 +629,7 @@ impl Generation {
         reference_end: Option<Picture>,
         insert_after: Option<u64>,
         backdrop: Option<[u8; 3]>,
+        snap: bool,
     ) {
         if let Some(running) = self.artwork_of(session).running.as_mut() {
             running.colours = colours;
@@ -632,6 +637,7 @@ impl Generation {
             running.reference_end = reference_end.map(Arc::new);
             running.insert_after = insert_after;
             running.backdrop = backdrop;
+            running.snap = snap;
         }
     }
 }
@@ -1067,6 +1073,7 @@ impl Generation {
             reference: None,
             reference_end: None,
             backdrop: None,
+            snap: false,
             insert_after: None,
         });
         artwork.error = None;
@@ -1154,6 +1161,7 @@ impl Generation {
             reference: None,
             reference_end: None,
             backdrop: None,
+            snap: false,
             insert_after: None,
         });
         artwork.error = None;
@@ -2152,6 +2160,22 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
             keep_outside(&mut picture.rgba, &reference.rgba, mask);
             masked = false;
         }
+    } else if let Some(backdrop) = run.backdrop {
+        // a pixel art workflow's still picture: its backdrop taken away (pockets trapped between
+        // limbs too, which the snapper's own key leaves, since they don't reach the edge), then
+        // put on the palette; the snapper was sent no palette, so the pockets come back still
+        // the backdrop's colour rather than snapped to a sprite colour
+        let backdrop = procraft_engine::pixel::backdrop_left_in(&picture.rgba).unwrap_or(backdrop);
+        let keep = match run.colours.as_ref().filter(|c| !c.is_empty()) {
+            Some(colours) => colours.clone(),
+            None => procraft_engine::pixel::colours_clear_of(&picture.rgba, backdrop),
+        };
+        procraft_engine::pixel::key_backdrop(&mut picture.rgba, backdrop, &keep);
+        if run.snap
+            && let Some(colours) = run.colours.as_ref().filter(|c| !c.is_empty())
+        {
+            procraft_engine::pixel::snap_to(&mut picture.rgba, colours);
+        }
     }
     let thumbnail = thumbnail(&picture)?;
     let mut pixels = picture.rgba;
@@ -2764,6 +2788,7 @@ mod tests {
             reference: None,
             reference_end: None,
             backdrop: None,
+            snap: false,
             insert_after: None,
         };
         let picture = Picture::new(width, height, [255u8, 0, 0, 255].repeat((width * height) as usize)).unwrap();
@@ -2803,6 +2828,7 @@ mod tests {
             reference: Some(sprite),
             reference_end: None,
             backdrop: None,
+            snap: false,
             insert_after: None,
         };
         // the model's frame: the head gone, the body moved one pixel right
@@ -2881,6 +2907,7 @@ mod tests {
             reference: Some(sprite),
             reference_end: None,
             backdrop: None,
+            snap: false,
             insert_after: None,
         };
         // the model's frame: everything white
@@ -2954,6 +2981,7 @@ mod tests {
             reference: None,
             reference_end: None,
             backdrop: None,
+            snap: false,
             insert_after: None,
         }
     }
@@ -3051,6 +3079,56 @@ mod tests {
         // one undo takes both middle frames back
         assert!(s.undo().is_some());
         assert_eq!(s.shared.lock().doc.members(None).len(), 2);
+    }
+
+    /// A still workflow picture on pixel art, `side` square: two dark legs on a green backdrop,
+    /// the snapper having cleared the green that reaches the edge (keeping its colour under a zero
+    /// alpha), the pocket of green between the legs left solid.
+    fn still_with_a_pocket(side: u32) -> procraft_diffusion::RunResult {
+        let rgba: Vec<u8> = (0..side * side)
+            .flat_map(|i| {
+                let (x, y) = (i % side, i / side);
+                let leg = (4..6).contains(&x) || (10..12).contains(&x);
+                let hips = (2..4).contains(&y) && (4..12).contains(&x);
+                let inside = (6..10).contains(&x) && (4..14).contains(&y);
+                let feet = y == 14 && (4..12).contains(&x);
+                if (leg && (2..15).contains(&y)) || hips || feet {
+                    [40, 30, 60, 255]
+                } else if inside {
+                    [30, 200, 40, 255]
+                } else {
+                    [20, 210, 30, 0]
+                }
+            })
+            .collect();
+        let place =
+            procraft_diffusion::OutputPlace { node: "9".into(), name: String::new(), x: 0, y: 0, animation: false };
+        procraft_diffusion::RunResult {
+            seed: 3,
+            picture: Picture::new(side, side, rgba).unwrap(),
+            generated: (side, side),
+            place: Some(place),
+        }
+    }
+
+    #[test]
+    fn a_pixel_art_still_loses_the_backdrop_trapped_between_its_legs() {
+        let mut run = animation_run(16);
+        run.backdrop = Some([255, 255, 255]);
+        run.colours = Some(vec![[40, 30, 60], [250, 240, 245]]);
+        run.snap = true;
+        let kept = keep(1, &still_with_a_pocket(16), &run, None).unwrap();
+        let px = kept.pixels.unwrap();
+        let alpha = |x: usize, y: usize| px[(y * 16 + x) * 4 + 3];
+        assert_eq!(alpha(7, 8), 0, "the green pocket between the legs is gone");
+        assert_eq!(alpha(4, 8), 255, "the legs stay");
+        // with no palette to go by (Palette Off on a blank canvas) the picture's own colours keep it
+        run.colours = None;
+        run.snap = false;
+        let kept = keep(1, &still_with_a_pocket(16), &run, None).unwrap();
+        let px = kept.pixels.unwrap();
+        assert_eq!(px[(8 * 16 + 7) * 4 + 3], 0);
+        assert_eq!(px[(8 * 16 + 4) * 4 + 3], 255);
     }
 
     #[test]

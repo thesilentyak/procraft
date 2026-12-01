@@ -706,6 +706,17 @@ pub fn key_backdrop(frame: &mut [u8], backdrop: [u8; 3], colours: &[[u8; 3]]) ->
     cleared
 }
 
+/// The solid colours of `frame` (straight RGBA) other than those near `backdrop`: what keeps the
+/// sprite's own colours from being keyed when there's no palette to go by.
+pub fn colours_clear_of(frame: &[u8], backdrop: [u8; 3]) -> Vec<[u8; 3]> {
+    let b = [backdrop[0], backdrop[1], backdrop[2], 255];
+    colours_of(frame, usize::MAX)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|c| apart([c[0], c[1], c[2], 255], b) > FAMILY_CLEAR_OF)
+        .collect()
+}
+
 /// The backdrop colour a frame really came back on, read from the pixels the snapper already
 /// cleared (it keeps their colour under a zero alpha): the video model sometimes lets the backdrop
 /// drift mid-clip (blue to cyan, orange, yellow…), and pockets of the drifted colour must be

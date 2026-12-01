@@ -360,22 +360,23 @@ impl Generation {
                 PaletteMode::Off => {
                     values.insert(name.clone(), ParamValue::Text(String::new()));
                 }
+                // the app puts the picture on the canvas's colours itself, after the backdrop is
+                // taken away (a palette sent would snap the backdrop's pockets onto sprite colours)
                 PaletteMode::Auto => {
-                    let hex = if is_animation {
-                        String::new()
-                    } else {
-                        canvas.colours.as_deref().map(format_palette).unwrap_or_default()
-                    };
-                    values.insert(name.clone(), ParamValue::Text(hex));
+                    values.insert(name.clone(), ParamValue::Text(String::new()));
+                }
+                PaletteMode::Paste if !is_animation => {
+                    values.insert(name.clone(), ParamValue::Text(String::new()));
                 }
                 PaletteMode::Paste => {}
             }
         }
         let active_paste = if palette_mode == PaletteMode::Paste { pasted_pal } else { None };
-        // pixel-art animations flatten onto an auto-picked backdrop colour (white unless the sprite
-        // or Palette has near-white, in which case a chroma-key colour clear of every frame)
+        // pixel art flattens onto an auto-picked backdrop colour (white unless the sprite or Palette
+        // has near-white, in which case a chroma-key colour clear of every frame), for animations
+        // and still pictures alike, so what comes back can be told from the sprite
         let mut backdrop = None;
-        if is_animation && pixel_art {
+        if pixel_art {
             let mut frames: Vec<&[u8]> = Vec::new();
             if !is_inbetween && let Some(reference) = canvas.reference.as_ref() {
                 frames.push(&reference.rgba);
@@ -464,9 +465,15 @@ impl Generation {
                 PaletteMode::Paste => (active_paste, None, None, None),
                 PaletteMode::Auto => (canvas.colours, canvas.reference, None, None),
             }
+        } else if pixel_art {
+            match palette_mode {
+                PaletteMode::Paste => (active_paste.clone(), None, None, None),
+                PaletteMode::Off | PaletteMode::Auto => (canvas.colours, canvas.reference, None, None),
+            }
         } else {
             (canvas.colours, canvas.reference, None, None)
         };
+        let snap = pixel_art && !is_animation && palette_mode != PaletteMode::Off;
         let request = WorkflowRequest {
             workflow,
             params,
@@ -482,7 +489,7 @@ impl Generation {
         };
         let id =
             self.start_run(session, area, mask, name, canvas.from_srgb, move |worker| worker.submit_workflow(request))?;
-        self.keep_run_reference(session, colours, reference, reference_end, insert_after, backdrop);
+        self.keep_run_reference(session, colours, reference, reference_end, insert_after, backdrop, snap);
         Ok(id)
     }
 }
@@ -583,15 +590,6 @@ fn custom_palette(params: &[Param], values: &BTreeMap<String, ParamValue>) -> Op
         return None;
     }
     Some(parsed.into_iter().map(|c| [((c >> 16) & 0xFF) as u8, ((c >> 8) & 0xFF) as u8, (c & 0xFF) as u8]).collect())
-}
-
-/// Formats up to [`procraft_engine::pixel::MOST_COLOURS`] RGB colours as `"#rrggbb, …"`;
-/// empty when there are none or more than that limit.
-fn format_palette(colours: &[[u8; 3]]) -> String {
-    if colours.is_empty() || colours.len() > procraft_engine::pixel::MOST_COLOURS {
-        return String::new();
-    }
-    colours.iter().map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")).collect::<Vec<_>>().join(", ")
 }
 
 /// The part of a canvas-wide mask in `[x, y, w, h]`.
@@ -705,8 +703,5 @@ mod tests {
         assert_eq!(custom_palette(&params, &values), Some(vec![[0x1A, 0x1C, 0x2C], [0xF4, 0xF4, 0xF4]]));
         values.insert("Palette".into(), ParamValue::Text("   ".into()));
         assert_eq!(custom_palette(&params, &values), None);
-        assert_eq!(format_palette(&[[0x1A, 0x1C, 0x2C], [0xFF, 0xFF, 0xFF]]), "#1a1c2c, #ffffff");
-        assert_eq!(format_palette(&[]), "");
-        assert_eq!(format_palette(&vec![[0, 0, 0]; procraft_engine::pixel::MOST_COLOURS + 1]), "");
     }
 }
