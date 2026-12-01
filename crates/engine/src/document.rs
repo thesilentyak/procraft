@@ -761,6 +761,9 @@ pub struct Document {
     /// A pixel art canvas's palette (0xRRGGBB, in order), its palette strip's swatches.
     #[serde(default, deserialize_with = "or_default", skip_serializing_if = "Vec::is_empty")]
     pub pixel_palette: Vec<u32>,
+    /// Its puppets (docs/pixel-art/08-puppet-design.md): each a hidden group of parts.
+    #[serde(default, deserialize_with = "or_default", skip_serializing_if = "Vec::is_empty")]
+    pub puppets: Vec<crate::puppet::Puppet>,
 }
 
 /// Whether a canvas was made with the screen upright (see [`Document::made_turns`]).
@@ -852,6 +855,7 @@ impl Document {
             made_turns: 0,
             pixel_art: false,
             pixel_palette: Vec::new(),
+            puppets: Vec::new(),
         };
         doc.add_layer();
         doc
@@ -916,6 +920,7 @@ impl Document {
         if let Some(to_new) = crop.to_old.inverse() {
             d.guide = self.guide.clone();
             d.guide.follow(to_new);
+            d.puppets.iter_mut().for_each(|p| p.follow(to_new));
         }
         d
     }
@@ -2308,6 +2313,7 @@ impl Document {
         }
         let (current, ids): (LayerId, Vec<LayerId>) = (self.current, self.layers.iter().map(|l| l.id).collect());
         self.picked.retain(|p| *p != current && ids.contains(p));
+        self.puppets = std::mem::take(&mut self.puppets).into_iter().filter_map(|p| p.repaired(&self)).collect();
         self
     }
 

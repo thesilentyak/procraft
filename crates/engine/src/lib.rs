@@ -43,6 +43,7 @@ pub mod plist;
 pub mod preview;
 pub mod profile;
 pub mod psd;
+pub mod puppet;
 pub mod quickshape;
 pub mod reference_window;
 pub mod selection;
