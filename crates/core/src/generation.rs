@@ -505,6 +505,9 @@ struct Running {
     /// A pixel art workflow's still picture is put on `colours` (Palette Auto or Paste); with
     /// Palette Off they only keep the sprite's own colours from being taken for the backdrop.
     snap: bool,
+    /// A pixel art workflow given a picture of the character (its layer, straight, the canvas's
+    /// size): what comes back is put at its scale, standing where it stands.
+    size_of: Option<Arc<Picture>>,
 }
 
 /// What a trace run makes: the kind of lines, and the control layer they go into.
@@ -611,6 +614,7 @@ impl Generation {
             reference_end: None,
             backdrop: None,
             snap: false,
+            size_of: None,
             insert_after: None,
         });
         artwork.error = None;
@@ -638,6 +642,13 @@ impl Generation {
             running.insert_after = insert_after;
             running.backdrop = backdrop;
             running.snap = snap;
+        }
+    }
+
+    /// The character's own picture a still's size is matched to (see `Running::size_of`).
+    pub(crate) fn keep_run_size_of(&self, session: &CanvasSession, size_of: Option<Picture>) {
+        if let Some(running) = self.artwork_of(session).running.as_mut() {
+            running.size_of = size_of.map(Arc::new);
         }
     }
 }
@@ -1074,6 +1085,7 @@ impl Generation {
             reference_end: None,
             backdrop: None,
             snap: false,
+            size_of: None,
             insert_after: None,
         });
         artwork.error = None;
@@ -1162,6 +1174,7 @@ impl Generation {
             reference_end: None,
             backdrop: None,
             snap: false,
+            size_of: None,
             insert_after: None,
         });
         artwork.error = None;
@@ -2171,6 +2184,12 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
             None => procraft_engine::pixel::colours_clear_of(&picture.rgba, backdrop),
         };
         procraft_engine::pixel::key_backdrop(&mut picture.rgba, backdrop, &keep);
+        // a picture of the character was given: this one at its scale, standing where it stands
+        if let Some(character) = run.size_of.as_ref()
+            && (character.width, character.height) == (picture.width, picture.height)
+        {
+            procraft_engine::pixel::match_size(&mut picture.rgba, &character.rgba, picture.width, picture.height);
+        }
         if run.snap
             && let Some(colours) = run.colours.as_ref().filter(|c| !c.is_empty())
         {
@@ -2789,6 +2808,7 @@ mod tests {
             reference_end: None,
             backdrop: None,
             snap: false,
+            size_of: None,
             insert_after: None,
         };
         let picture = Picture::new(width, height, [255u8, 0, 0, 255].repeat((width * height) as usize)).unwrap();
@@ -2829,6 +2849,7 @@ mod tests {
             reference_end: None,
             backdrop: None,
             snap: false,
+            size_of: None,
             insert_after: None,
         };
         // the model's frame: the head gone, the body moved one pixel right
@@ -2908,6 +2929,7 @@ mod tests {
             reference_end: None,
             backdrop: None,
             snap: false,
+            size_of: None,
             insert_after: None,
         };
         // the model's frame: everything white
@@ -2982,6 +3004,7 @@ mod tests {
             reference_end: None,
             backdrop: None,
             snap: false,
+            size_of: None,
             insert_after: None,
         }
     }

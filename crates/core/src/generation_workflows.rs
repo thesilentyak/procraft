@@ -485,6 +485,11 @@ impl Generation {
             (canvas.colours, canvas.reference, None, None)
         };
         let snap = pixel_art && !is_animation && palette_mode != PaletteMode::Off;
+        // a still pixel art picture of a character given as a layer: kept at that layer's scale
+        let size_of = (pixel_art && !is_animation)
+            .then(|| params.iter().find(|p| p.kind == ParamKind::ImageLayer))
+            .flatten()
+            .and_then(|p| raw_layers.get(&p.name).cloned());
         let request = WorkflowRequest {
             workflow,
             params,
@@ -501,6 +506,7 @@ impl Generation {
         let id =
             self.start_run(session, area, mask, name, canvas.from_srgb, move |worker| worker.submit_workflow(request))?;
         self.keep_run_reference(session, colours, reference, reference_end, insert_after, backdrop, snap);
+        self.keep_run_size_of(session, size_of);
         Ok(id)
     }
 }

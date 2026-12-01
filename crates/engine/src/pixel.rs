@@ -612,6 +612,67 @@ fn nearest(c: [u8; 3], colours: &[[u8; 3]]) -> [u8; 3] {
 const KEY_BACKDROPS: [[u8; 3]; 6] =
     [[0, 255, 0], [255, 0, 255], [0, 255, 255], [255, 255, 0], [255, 0, 0], [0, 0, 255]];
 
+/// How many of `rgba`'s pixels are solid, and where it stands: the middle of its bottom few rows'
+/// solid pixels and the bottom edge (in pixel edges, so a sprite whose last row is 9 stands at 10).
+fn stance(rgba: &[u8], width: usize, height: usize) -> Option<(usize, f32, f32)> {
+    let solid = |x: usize, y: usize| rgba.get((y * width + x) * 4 + 3).is_some_and(|&a| a >= 128);
+    let count = (0..width * height).filter(|i| solid(i % width, i / width)).count();
+    let bottom = (0..height).rev().find(|&y| (0..width).any(|x| solid(x, y)))? + 1;
+    let rows = (height / 10).clamp(1, 4);
+    let (mut sum, mut n) = (0.0f32, 0usize);
+    for y in bottom.saturating_sub(rows)..bottom {
+        for x in (0..width).filter(|&x| solid(x, y)) {
+            sum += x as f32 + 0.5;
+            n += 1;
+        }
+    }
+    (n > 0).then(|| (count, sum / n as f32, bottom as f32))
+}
+
+/// Puts `frame`'s character (straight RGBA) at `reference`'s scale, standing where it stands: the
+/// one is scaled so it covers as many pixels as the other (which barely changes with the pose: a
+/// crouch is shorter but wider, raised arms taller but thinner) and moved so their feet meet. Each
+/// pixel takes the commonest colour of nine points across it, so whole pixels stay whole. The scale
+/// used, none when either is empty.
+pub fn match_size(frame: &mut [u8], reference: &[u8], width: u32, height: u32) -> Option<f32> {
+    let (w, h) = (width as usize, height as usize);
+    if frame.len() != w * h * 4 || reference.len() != w * h * 4 {
+        return None;
+    }
+    let (want, rx, ry) = stance(reference, w, h)?;
+    let (have, fx, fy) = stance(frame, w, h)?;
+    let scale = ((want as f32 / have as f32).sqrt()).clamp(0.5, 2.0);
+    let source = frame.to_vec();
+    let at = |x: f32, y: f32| -> [u8; 4] {
+        if x < 0.0 || y < 0.0 || x >= w as f32 || y >= h as f32 {
+            return [0; 4];
+        }
+        let p = rgba_at(&source, y as usize * w + x as usize);
+        if p[3] >= 128 { p } else { [0; 4] }
+    };
+    for y in 0..h {
+        for x in 0..w {
+            let mut votes: Vec<([u8; 4], u32)> = Vec::with_capacity(9);
+            for sy in 0..3 {
+                for sx in 0..3 {
+                    let ox = x as f32 + (sx as f32 + 0.5) / 3.0;
+                    let oy = y as f32 + (sy as f32 + 0.5) / 3.0;
+                    let c = at((ox - rx) / scale + fx, (oy - ry) / scale + fy);
+                    match votes.iter_mut().find(|(v, _)| *v == c) {
+                        Some((_, n)) => *n += 1,
+                        None => votes.push((c, 1)),
+                    }
+                }
+            }
+            let best = votes.iter().max_by_key(|(_, n)| *n).map_or([0; 4], |(c, _)| *c);
+            if let Some(out) = frame.get_mut((y * w + x) * 4..(y * w + x) * 4 + 4) {
+                out.copy_from_slice(&best);
+            }
+        }
+    }
+    Some(scale)
+}
+
 /// The plain word for a backdrop colour [`backdrop_colour`] picks, as a prompt would say it.
 pub fn backdrop_word(colour: [u8; 3]) -> &'static str {
     match colour {
@@ -1069,6 +1130,31 @@ mod tests {
             [white, olive, dark, orange].iter().map(|p| rgb_dist_sq(c, [p[0], p[1], p[2]])).min().unwrap_or(0)
         };
         assert!(KEY_BACKDROPS.iter().all(|&c| nearest(c) <= nearest(picked)));
+    }
+
+    #[test]
+    fn a_character_drawn_bigger_is_put_back_at_the_reference_s_size_standing_where_it_stood() {
+        let (w, h) = (32u32, 32u32);
+        let block = |x0: usize, y0: usize, side: usize| {
+            let mut px = vec![0u8; 32 * 32 * 4];
+            for y in y0..y0 + side {
+                for x in x0..x0 + side {
+                    px[(y * 32 + x) * 4..(y * 32 + x) * 4 + 4].copy_from_slice(&[200, 40, 40, 255]);
+                }
+            }
+            px
+        };
+        // the reference: 8 x 8 standing on row 28 around x 12; the new picture: 16 x 16 elsewhere
+        let reference = block(8, 20, 8);
+        let mut frame = block(14, 2, 16);
+        let scale = match_size(&mut frame, &reference, w, h).unwrap();
+        assert!((scale - 0.5).abs() < 0.01, "{scale}");
+        let solid: Vec<(usize, usize)> =
+            (0..32 * 32).filter(|i| frame[i * 4 + 3] == 255).map(|i| (i % 32, i / 32)).collect();
+        assert_eq!(solid.len(), 64, "the same size as the reference");
+        assert_eq!(solid.iter().map(|p| p.1).max(), Some(27), "standing on the same row");
+        assert_eq!(solid.iter().map(|p| p.0).min(), Some(8));
+        assert!(frame.as_chunks::<4>().0.iter().all(|p| p[3] == 0 || *p == [200, 40, 40, 255]), "whole colours");
     }
 
     #[test]
