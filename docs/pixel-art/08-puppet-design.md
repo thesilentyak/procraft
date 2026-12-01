@@ -289,6 +289,21 @@ Where the build differs from the sections above, or settles what they left open:
 - **Edit Pose** opens with the frame itself as the ghost, so the old pose shows faint under the
   new one.
 
+### Next, from trying it (2026-12-01, not yet designed)
+
+The user's notes after posing his own sprites; to be designed together before building:
+
+- **Pixels fall apart when a part turns**: thin lines (one-pixel outlines) break up. Turn a large
+  copy and give each pixel the colour covering most of its square, then mend one-pixel holes.
+- **Attached pieces should move together, weighted**: near a joint the pixels blend between the
+  two pieces (a rubber elbow), so a part bends out of the one it hangs from instead of swinging as
+  a cut-out, and the seam behind it mostly goes ("bend at the joints", recommended over full
+  Spine-style bones, which tend to drag the wrong pixels on small AI sprites).
+- **Drag the hips and the rest follows, feet planted**: inverse kinematics on two-piece legs
+  (thigh and shin), so dragging the hips down bends the knees instead of sinking the feet.
+- **Clean up with AI**: after Add as frame, the AI redraws the posed frame at a moderate strength
+  on the sprite's colours, hiding what's left of the cut-out look.
+
 ## I. Milestones
 
 - **P1, engine** (`puppet.rs`, with tests): the data and its repairs and offset; the guesses;
