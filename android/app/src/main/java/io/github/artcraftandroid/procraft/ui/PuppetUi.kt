@@ -145,7 +145,7 @@ fun PuppetBar(vm: CanvasViewModel) {
             segments = {
                 Segment(PcIcons.Selection, "Parts", v.step == PuppetStep.PARTS, iconSize = 30.dp) { p.step(PuppetStep.PARTS) }
                 Segment(PcIcons.Person, "Joints", v.step == PuppetStep.JOINTS, iconSize = 30.dp) { p.step(PuppetStep.JOINTS) }
-                Segment(PcIcons.Rotate, "Pose", v.step == PuppetStep.POSE, iconSize = 30.dp) { p.step(PuppetStep.POSE) }
+                Segment(PcIcons.Rotate45, "Pose", v.step == PuppetStep.POSE, iconSize = 30.dp) { p.step(PuppetStep.POSE) }
             },
         ) { w ->
             val current = v.parts.firstOrNull { it.layer == v.current }
