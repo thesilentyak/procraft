@@ -60,7 +60,7 @@ class PuppetState(private val vm: CanvasViewModel) {
         if (s.puppetFromLayer(l.id) == null) {
             vm.showNotice("A puppet needs room for two more layers", warning = true)
         } else if (was == null && s.puppetView()?.step == PuppetStep.PARTS) {
-            vm.showDone("Tap a part to pick it, then Make a part")
+            vm.showDone("Paint over a part with your finger, then Make a part")
         }
         vm.refresh()
     }

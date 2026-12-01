@@ -11,6 +11,9 @@ use crate::{CanvasSession, State};
 
 /// How near (points) a touch must come down to a joint's dot to take it.
 const DOT_REACH_PT: f32 = 14.0;
+/// The most of the puppet (per cent of its pixels) a tap's pick may take before it's taken as
+/// having run over the whole character.
+const PICK_MOST: usize = 40;
 /// How faint the frame before shows under a pose.
 const GHOST: u32 = 77;
 
@@ -83,6 +86,9 @@ pub(crate) struct PuppetSession {
     gap: Option<(LayerId, Vec<bool>)>,
     grab: Option<Grab>,
     down: Vec2,
+    /// Where the touch came down (window pixels), and whether it is painting a part (Parts, Pick).
+    down_window: (f32, f32),
+    painting: bool,
     /// The pose last drawn into the overlay.
     drawn: Option<Pose>,
 }
@@ -253,6 +259,32 @@ impl State {
             let _ = canvas.set_overlay(gpu, Some((IRect::from_size(w, h), &picture)));
             canvas.invalidate();
         }
+    }
+
+    /// The whole puppet at rest, the canvas's size (straight).
+    fn puppet_rest_pixels(&mut self) -> Option<Vec<u8>> {
+        let puppet = self.open_puppet()?.clone();
+        let mut rest = puppet.pose.clone();
+        for p in &mut rest.0 {
+            p.turn = 0.0;
+            p.shift = [0.0, 0.0];
+        }
+        let pose = self.full_pose(&puppet, &rest);
+        let order = self.doc.members(Some(puppet.group));
+        let (w, h) = (self.doc.width(), self.doc.height());
+        let s = self.puppet.as_mut()?;
+        let drawn = engine::draw(&puppet, &pose, &mut s.pictures, &order, puppet.pixel_steps)?;
+        Some(engine::on_canvas(&drawn, w, h))
+    }
+
+    /// Puppet mode's Parts with Pick on: a drag paints the part with the Mask brush.
+    pub(crate) fn puppet_picks(&self) -> bool {
+        self.puppet.as_ref().is_some_and(|s| s.step == PuppetStep::Parts && s.picking)
+    }
+
+    /// Puppet mode shows the selection as the Mask brush does (a red wash) in Parts.
+    pub(crate) fn puppet_washes(&self) -> bool {
+        self.puppet.as_ref().is_some_and(|s| s.step == PuppetStep::Parts)
     }
 
     /// The pose drawn the canvas's size (straight), for a frame; none when nothing shows.
@@ -429,12 +461,28 @@ impl CanvasSession {
         if let Some(s) = st.puppet.as_mut() {
             s.grab = Some(grab);
             s.down = p;
+            s.down_window = at;
+            s.painting = false;
         }
     }
 
     /// The touch moved to window point `at`: what it took follows.
     pub(crate) fn puppet_move(&self, at: (f32, f32)) {
-        self.puppet_drag(at, false);
+        // in Parts, a drag paints the part being picked, as the Mask brush does
+        let paint = {
+            let mut st = self.shared.lock();
+            match st.puppet.as_mut() {
+                Some(s) if s.step == PuppetStep::Parts && s.picking => {
+                    s.painting = true;
+                    Some(s.down_window)
+                }
+                _ => None,
+            }
+        };
+        match paint {
+            Some(start) => self.mask_step(start, at, crate::SelectionJoin::Add, false),
+            None => self.puppet_drag(at, false),
+        }
     }
 
     fn puppet_drag(&self, at: (f32, f32), done: bool) {
@@ -486,18 +534,27 @@ impl CanvasSession {
 
     /// The touch lifted at window point `at` (a tap when `tapped`).
     pub(crate) fn puppet_up(&self, at: (f32, f32), tapped: bool, cancelled: bool) {
-        let (step, picking, grab) = {
+        let (step, picking, grab, painting, start) = {
             let st = self.shared.lock();
             let Some(s) = st.puppet.as_ref() else { return };
-            (s.step, s.picking, s.grab.clone())
+            (s.step, s.picking, s.grab.clone(), s.painting, s.down_window)
         };
         if cancelled {
+            if painting {
+                self.mask_cancel();
+            }
             if let Some(s) = self.shared.lock().puppet.as_mut() {
                 s.grab = None;
+                s.painting = false;
             }
             return;
         }
-        if !tapped {
+        if painting {
+            self.mask_step(start, at, crate::SelectionJoin::Add, true);
+            if let Some(s) = self.shared.lock().puppet.as_mut() {
+                s.painting = false;
+            }
+        } else if !tapped {
             self.puppet_drag(at, true);
         } else if step == PuppetStep::Parts && picking {
             self.puppet_pick(at);
@@ -524,27 +581,42 @@ impl CanvasSession {
         }
     }
 
-    /// Pick: the part under window point `at` joined to the selection (on pixel art by its
-    /// outlines; otherwise as Automatic Selection does).
+    /// Pick: the part under window point `at` (of the whole puppet at rest) joined to the
+    /// selection: by its outlines on pixel art, else by its colour, when that finds a part rather
+    /// than most of the puppet; otherwise a dab the painting brush's size, so a tap never takes
+    /// the whole character.
     fn puppet_pick(&self, at: (f32, f32)) {
         let mut guard = self.shared.lock();
         let st = &mut *guard;
         let Some(p) = st.window_to_canvas(at.0, at.1) else { return };
         let (w, h) = (st.doc.width(), st.doc.height());
-        let layer = st.doc.current();
-        if st.doc.layer(layer).is_none_or(|l| l.kind != LayerKind::Paint) {
+        let Some(rest) = st.puppet_rest_pixels() else { return };
+        let (x, y) = (p.x.floor() as i64, p.y.floor() as i64);
+        if x < 0 || y < 0 || x >= i64::from(w) || y >= i64::from(h) {
             return;
         }
-        let Some(pixels) = st.layer_pixels(layer) else { return };
-        let shape = if st.doc.pixel_art {
-            let Some(mask) = engine::pick(&straight(pixels), w, h, p.x.floor() as i64, p.y.floor() as i64) else {
-                return;
-            };
-            Mask { width: w, height: h, data: mask }
-        } else {
-            let seed = (p.x.max(0.0) as u32, p.y.max(0.0) as u32);
-            let Some(flood) = procraft_engine::selection::ColourFlood::new(w, h, &pixels, seed) else { return };
-            flood.mask(0.2)
+        let solid = rest.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count().max(1);
+        let part_sized = |mask: &[u8]| {
+            let n = mask.iter().filter(|m| **m >= 128).count();
+            n > 0 && n * 100 <= solid * PICK_MOST
+        };
+        let outlined = st.doc.pixel_art.then(|| engine::pick(&rest, w, h, x, y)).flatten().filter(|m| part_sized(m));
+        let shape = match outlined {
+            Some(data) => Mask { width: w, height: h, data },
+            None => {
+                let seed = (x as u32, y as u32);
+                let flood = procraft_engine::selection::ColourFlood::new(w, h, &premultiplied(rest), seed)
+                    .map(|f| f.mask(0.12))
+                    .filter(|m| part_sized(&m.data));
+                match flood {
+                    Some(m) => m,
+                    None => {
+                        let mut m = Mask::empty(w, h);
+                        crate::mask_brush::dab(&mut m, p, st.mask_stroke_radius(), st.doc.pixel_art, false);
+                        m
+                    }
+                }
+            }
         };
         let before = st.selection.clone();
         st.join(shape, crate::SelectionJoin::Add, false);
@@ -678,6 +750,8 @@ impl CanvasSession {
                 gap: None,
                 grab: None,
                 down: Vec2::new(0.0, 0.0),
+                down_window: (0.0, 0.0),
+                painting: false,
                 drawn: None,
             });
             group
@@ -719,6 +793,8 @@ impl CanvasSession {
                 gap: None,
                 grab: None,
                 down: Vec2::new(0.0, 0.0),
+                down_window: (0.0, 0.0),
+                painting: false,
                 drawn: None,
             });
         }
@@ -849,21 +925,21 @@ impl CanvasSession {
         st.settle();
         let Some(group) = st.puppet.as_ref().map(|s| s.group) else { return false };
         let Some(mask) = st.selection.clone().filter(|m| !m.is_empty()) else { return false };
-        let members = st.doc.members(Some(group));
-        let current = st.doc.current();
-        let source = if members.contains(&current) && st.doc.layer(current).is_some_and(|l| l.kind == LayerKind::Paint)
-        {
-            current
-        } else {
-            match st
-                .open_puppet()
-                .and_then(Puppet::root)
-                .filter(|r| st.doc.layer(*r).is_some_and(|l| l.kind == LayerKind::Paint))
-            {
-                Some(r) => r,
-                None => return false,
+        // cut from the part holding most of what's selected
+        let mut source = None;
+        let mut most = 0usize;
+        for m in st.doc.members(Some(group)) {
+            if st.doc.layer(m).is_none_or(|l| l.kind != LayerKind::Paint || !l.visible) {
+                continue;
             }
-        };
+            let Some(px) = st.layer_pixels(m) else { continue };
+            let held = px.as_chunks::<4>().0.iter().zip(&mask.data).filter(|(p, m)| p[3] > 0 && **m >= 128).count();
+            if held > most {
+                most = held;
+                source = Some(m);
+            }
+        }
+        let Some(source) = source else { return false };
         if !st.doc.has_room(1) {
             return false;
         }
@@ -1454,6 +1530,34 @@ mod tests {
         assert!(s.puppet_make_part("Arm".to_owned()));
         let arm = s.puppet_view()?.parts.iter().find(|p| p.name == "arm")?.layer;
         Some((s, group, arm))
+    }
+
+    #[test]
+    fn on_a_sprite_without_outlines_a_tap_takes_a_patch_and_a_drag_paints_the_part() {
+        let Some(s) = session(48, 960) else { return };
+        s.shared.lock().doc.pixel_art = true;
+        let layer = s.shared.lock().doc.current().0;
+        // one colour throughout: nothing tells the arm from the body
+        paint(&s, layer, &[([16, 4, 28, 24], SKIN), ([28, 5, 40, 9], SKIN)]);
+        s.make_puppet(layer).unwrap();
+        let selected = |s: &CanvasSession| {
+            s.shared.lock().selection.as_ref().map_or(0, |m| m.data.iter().filter(|v| **v >= 128).count())
+        };
+        let at = screen(&s, 36.5, 6.5);
+        s.puppet_pick(at);
+        let tapped = selected(&s);
+        assert!(tapped > 0 && tapped * 100 <= (12 * 20 + 12 * 4) * 40, "a patch, not the whole: {tapped}");
+        s.shared.lock().selection = None;
+        // a drag along the arm paints it
+        let (a, b) = (screen(&s, 30.0, 7.0), screen(&s, 39.0, 7.0));
+        s.touch_down(1, crate::PointerKind::Finger, touch(a.0, a.1, 0.0));
+        s.touch_move(1, touch((a.0 + b.0) / 2.0, a.1, 30.0));
+        s.touch_move(1, touch(b.0, b.1, 60.0));
+        s.touch_up(1, touch(b.0, b.1, 90.0));
+        let mask = s.shared.lock().selection.clone().unwrap();
+        assert!(mask.data[7 * 48 + 35] >= 128 && mask.data[20 * 48 + 20] == 0, "the arm, not the body");
+        assert!(s.puppet_make_part("Arm".to_owned()));
+        assert_eq!(s.puppet_view().unwrap().parts.len(), 2);
     }
 
     #[test]

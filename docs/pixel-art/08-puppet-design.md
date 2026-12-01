@@ -280,6 +280,11 @@ Where the build differs from the sections above, or settles what they left open:
   picks). There's no chip row of parts yet: the layers panel lists them.
 - **Dots** take a touch within 14 points; in Pose a drag near a dot shifts that part, elsewhere on
   a part turns it, on the root moves the puppet. Whole degrees and whole pixels on pixel art.
+- **Painting a part** (found trying it on an AI goblin, whose arm, body and face run together
+  with no outlines between them: a tap took the whole character). With Pick on, a drag paints
+  the part as the Mask brush does (red, the side bar's size), and a tap picks by outlines, then by
+  colour, only when that finds a part (under 40 % of the puppet), else adds a dab. Picking reads
+  the whole puppet at rest, and Make a part cuts from the part holding most of what's selected.
 - **Fill with AI** (H2) waits for P6; the core already selects the gap (`puppet_select_gap`).
 - **Edit Pose** opens with the frame itself as the ghost, so the old pose shows faint under the
   new one.

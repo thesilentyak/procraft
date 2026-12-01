@@ -101,6 +101,17 @@ fn line(mask: &mut Mask, from: Vec2, to: Vec2, radius: f32, hard: bool, erase: b
 }
 
 impl State {
+    /// Whether the side bar's size is the Mask brush's: with Mask chosen, or painting a puppet's
+    /// part.
+    pub(crate) fn mask_sized(&self) -> bool {
+        self.mask_stroke.on || self.puppet_picks()
+    }
+
+    /// The Mask brush's radius now (canvas pixels).
+    pub(crate) fn mask_stroke_radius(&self) -> f32 {
+        radius(self.mask_stroke.size, self.doc.width(), self.doc.height())
+    }
+
     /// The mask brush across, canvas pixels.
     pub(crate) fn mask_diameter(&self) -> f32 {
         radius(self.mask_stroke.size, self.doc.width(), self.doc.height()) * 2.0

@@ -3433,7 +3433,7 @@ impl CanvasSession {
     pub fn set_brush_size(&self, slider: f32) {
         if slider.is_finite() {
             let mut st = self.shared.lock();
-            if st.mask_stroke.on {
+            if st.mask_sized() {
                 st.mask_stroke.set_size(slider);
                 return;
             }
@@ -3644,9 +3644,9 @@ impl CanvasSession {
             height: st.doc.height(),
             tool: st.tool,
             // with the selection tool on Mask, the side bar's size is the mask brush's
-            size: if st.mask_stroke.on { st.mask_stroke.size() } else { sliders.size },
+            size: if st.mask_sized() { st.mask_stroke.size() } else { sliders.size },
             opacity: sliders.opacity,
-            brush_diameter: if st.mask_stroke.on {
+            brush_diameter: if st.mask_sized() {
                 st.mask_diameter()
             } else {
                 st.brush(st.tool).diameter(sliders.size) * st.brush_scale()

@@ -73,7 +73,8 @@ impl State {
 
     /// How the selection looks, `started` being when drawing began.
     fn selection_shown(&self, started: Instant, screen: Profile) -> SelectionLook {
-        match self.selection_display {
+        let display = if self.puppet_washes() { SelectionDisplay::Mask } else { self.selection_display };
+        match display {
             SelectionDisplay::Stripes => self.stripes_shown(started),
             SelectionDisplay::Tint => SelectionLook::Tint(Profile::Srgb.convert(SELECTION_TINT, screen)),
             SelectionDisplay::Fill => SelectionLook::Fill(Profile::Srgb.convert(SELECTION_FILL, screen)),
