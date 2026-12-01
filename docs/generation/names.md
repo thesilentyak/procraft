@@ -105,3 +105,5 @@ when something gets a name, and change it here first when a name changes.
 | **Pose** / **Pose frame** | The puppet's turns and nudges / a frame drawn from a pose, kept with it. | "Add as frame", "Replace frame", "Edit Pose" |
 | **Fill behind** | Fills the gap a cut part left, from the picture's own colours. | "Fill behind" |
 | **In-between the poses** | (P4, later) AI in-betweens for each pair of pose frames. | "In-between the poses" |
+| **Backdrop** (parameter) | A workflow's hidden text parameter the app fills with the backdrop colour's name on pixel art. | never shown |
+| **Character in a pose** | The starter that draws the character in a layer in the pose the prompt gives (SnapRef). | "Keep style", "Likeness" |

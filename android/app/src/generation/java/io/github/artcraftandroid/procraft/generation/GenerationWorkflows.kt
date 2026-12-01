@@ -124,8 +124,11 @@ internal object Workflows {
         prefs(context).edit().putString("workflow", id).apply()
     }
 
+    // Auto for animations and for workflows given a picture of the character (a layer): both keep the sprite's colours
     private fun defaultPaletteMode(g: Generation, id: String): PaletteMode =
-        if (g.workflowCards().firstOrNull { it.id == id }?.animates == true) PaletteMode.AUTO else PaletteMode.OFF
+        if (g.workflowCards().firstOrNull { it.id == id }?.animates == true ||
+            g.workflowParameters(id).any { it.kind == ParameterKind.IMAGE_LAYER }
+        ) PaletteMode.AUTO else PaletteMode.OFF
 
     private fun readPaletteMode(context: Context, g: Generation, id: String, params: List<ParameterInfo>): PaletteMode {
         return when (prefs(context).getString("wf:$id:__palette_mode", null)) {

@@ -612,6 +612,20 @@ fn nearest(c: [u8; 3], colours: &[[u8; 3]]) -> [u8; 3] {
 const KEY_BACKDROPS: [[u8; 3]; 6] =
     [[0, 255, 0], [255, 0, 255], [0, 255, 255], [255, 255, 0], [255, 0, 0], [0, 0, 255]];
 
+/// The plain word for a backdrop colour [`backdrop_colour`] picks, as a prompt would say it.
+pub fn backdrop_word(colour: [u8; 3]) -> &'static str {
+    match colour {
+        [255, 255, 255] => "white",
+        [0, 255, 0] => "green",
+        [255, 0, 255] => "magenta",
+        [0, 255, 255] => "cyan",
+        [255, 255, 0] => "yellow",
+        [255, 0, 0] => "red",
+        [0, 0, 255] => "blue",
+        _ => "plain",
+    }
+}
+
 /// Squared Euclidean RGB distance between two colours.
 fn rgb_dist_sq(a: [u8; 3], b: [u8; 3]) -> u32 {
     let d = |x: u8, y: u8| {
@@ -1055,6 +1069,16 @@ mod tests {
             [white, olive, dark, orange].iter().map(|p| rgb_dist_sq(c, [p[0], p[1], p[2]])).min().unwrap_or(0)
         };
         assert!(KEY_BACKDROPS.iter().all(|&c| nearest(c) <= nearest(picked)));
+    }
+
+    #[test]
+    fn the_backdrop_picked_has_a_word_for_the_prompt() {
+        // a green goblin gets a backdrop far from green, named so the model can be asked for it
+        let goblin: Vec<u8> = [[60, 160, 40, 255], [250, 250, 240, 255]].concat().repeat(8);
+        let bg = backdrop_colour(&[&goblin], &[]);
+        assert_ne!(backdrop_word(bg), "green");
+        assert_ne!(backdrop_word(bg), "plain");
+        assert_eq!(backdrop_word([255, 255, 255]), "white");
     }
 
     #[test]

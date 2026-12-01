@@ -54,7 +54,7 @@
     "inputs": {
       "name": "Likeness",
       "type": "number",
-      "default": "0",
+      "default": "1",
       "min": 0,
       "max": 2
     }
@@ -101,6 +101,16 @@
       ]
     }
   },
+  "8": {
+    "class_type": "ETN_Parameter",
+    "inputs": {
+      "name": "Backdrop",
+      "type": "text",
+      "default": "green",
+      "min": -10000000000.0,
+      "max": 10000000000.0
+    }
+  },
   "13": {
     "class_type": "StringConcatenate",
     "inputs": {
@@ -115,7 +125,7 @@
   "14": {
     "class_type": "StringConcatenate",
     "inputs": {
-      "string_b": "pixel art, thick black outline, simple background, green background",
+      "string_b": "pixel art, thick black outline, simple background,",
       "delimiter": ", ",
       "string_a": [
         "13",
@@ -224,6 +234,31 @@
       ]
     }
   },
+  "31": {
+    "class_type": "StringConcatenate",
+    "inputs": {
+      "delimiter": " ",
+      "string_a": [
+        "14",
+        0
+      ],
+      "string_b": [
+        "8",
+        0
+      ]
+    }
+  },
+  "32": {
+    "class_type": "StringConcatenate",
+    "inputs": {
+      "string_b": "background",
+      "delimiter": " ",
+      "string_a": [
+        "31",
+        0
+      ]
+    }
+  },
   "23": {
     "class_type": "CLIPTextEncode",
     "inputs": {
@@ -232,7 +267,7 @@
         0
       ],
       "text": [
-        "14",
+        "32",
         0
       ]
     }

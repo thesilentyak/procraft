@@ -627,10 +627,11 @@ def inbetween():
 
 def pixel_from_anima():
     """Pixel art from Anima: Anima draws the prompt as pixel art with a thick outline at about a
-    megapixel, the canvas's shape blown up by a whole number, on green (so a character's white
-    parts survive); SpriteFusion's Pixel Snapper takes it back to the canvas's pixels (the most
-    common colour of each block, a limited palette or the one given, the green keyed out
-    everywhere, gaps between arm and body included).
+    megapixel, the canvas's shape blown up by a whole number, on the app's backdrop colour, named
+    by Backdrop (white, or when the sprite has near-white a key colour clear of all its colours:
+    green, or blue for a green goblin); SpriteFusion's Pixel Snapper takes it back to the canvas's
+    pixels (the most common colour of each block, a limited palette or the one given, the backdrop
+    keyed out round it; the app keys the pockets between arm and body).
 
     Strength (denoise): at 100 % a new picture from the prompt; lower, it starts from what's on the
     canvas (blown up by the same whole number, its pixels kept sharp) and keeps more of it the
@@ -669,7 +670,10 @@ def pixel_from_anima():
     math(11, "ceil(a * b / 16) * 16", {"a": canvas_w, "b": (10, 1)}, "Picture width", (400, 800))
     math(12, "ceil(a * b / 16) * 16", {"a": canvas_h, "b": (10, 1)}, "Picture height", (400, 1000))
     before = "masterpiece, best quality, full body,"
-    after = "pixel art, thick black outline, simple background, green background"
+    after = "pixel art, thick black outline, simple background,"
+    node(6, "ETN_Parameter", ["Backdrop", "text", "green", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Backdrop", "type": "text", "default": "green", "min": -1e10, "max": 1e10},
+         title="Backdrop: the colour the app lays the sprite on, named (from the app)", pos=(0, 500))
     node(13, "StringConcatenate", [before, "", " "], {"string_b": (2, 0)}, [("STRING", "STRING")],
          widget_links=["string_b"], api_widgets={"string_a": before, "delimiter": " "}, pos=(400, 0))
     node(14, "StringConcatenate", ["", after, ", "], {"string_a": (13, 0)}, [("STRING", "STRING")],
@@ -681,7 +685,12 @@ def pixel_from_anima():
          api_widgets={"clip_name": "qwen_3_06b_base.safetensors", "type": "omnigen2", "device": "default"}, pos=(800, 360))
     node(22, "VAELoader", ["qwen_image_vae.safetensors"], {}, [("VAE", "VAE")],
          api_widgets={"vae_name": "qwen_image_vae.safetensors"}, pos=(800, 520))
-    node(23, "CLIPTextEncode", [""], {"clip": (21, 0), "text": (14, 0)}, [("CONDITIONING", "CONDITIONING")],
+    node(31, "StringConcatenate", ["", "", " "], {"string_a": (14, 0), "string_b": (6, 0)}, [("STRING", "STRING")],
+         widget_links=["string_a", "string_b"], api_widgets={"delimiter": " "}, pos=(800, 120))
+    node(32, "StringConcatenate", ["", "background", " "], {"string_a": (31, 0)}, [("STRING", "STRING")],
+         widget_links=["string_a"], api_widgets={"string_b": "background", "delimiter": " "},
+         title="... on the backdrop's colour", pos=(800, 200))
+    node(23, "CLIPTextEncode", [""], {"clip": (21, 0), "text": (32, 0)}, [("CONDITIONING", "CONDITIONING")],
          widget_links=["text"], pos=(1200, 0))
     negative = "worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text"
     node(24, "CLIPTextEncode", [negative], {"clip": (21, 0)}, [("CONDITIONING", "CONDITIONING")],
@@ -726,7 +735,10 @@ def character_in_pose():
     SnapRef v1a (huggingface.co/0ppxnhximxr/snapref-v1a): the node pack in custom_nodes/snapref and
     snapref_v1a.safetensors in models/loras; settings as its card recommends (euler, simple, 30
     steps, cfg 4.5). Likeness is its strength, a log scale: 0 as trained, 1 about 2.7 times the
-    attention to the picture (holds the outfit better, a little slower)."""
+    attention to the picture (holds the outfit better, a little slower). Tried 2026-12-01 on the
+    user's goblin archer, six poses: every pose followed; at Likeness 1 the closest to him (his bow
+    kept), so it starts at 1; with Palette Auto (the default here) his own olive and browns. Anima
+    leans to making a character female: say "male" in the prompt when it matters."""
     unet = "anima-base-v1.0.safetensors"
     nodes = []
 
@@ -756,15 +768,18 @@ def character_in_pose():
     node(6, "ETN_Parameter", ["Keep style", "toggle", "true", -1e10, 1e10], {}, [("value", "*")],
          api_widgets={"name": "Keep style", "type": "toggle", "default": "true", "min": -1e10, "max": 1e10},
          title="Keep style: on, the picture's drawing style too; off, only the character (from the app)", pos=(0, 520))
-    node(7, "ETN_Parameter", ["Likeness", "number", "0", 0, 2], {}, [("value", "*")],
-         api_widgets={"name": "Likeness", "type": "number", "default": "0", "min": 0, "max": 2},
-         title="Likeness: 0 as trained, higher holds the outfit closer (from the app)", pos=(0, 600))
+    node(7, "ETN_Parameter", ["Likeness", "number", "1", 0, 2], {}, [("value", "*")],
+         api_widgets={"name": "Likeness", "type": "number", "default": "1", "min": 0, "max": 2},
+         title="Likeness: 0 as trained, higher holds the character closer (from the app)", pos=(0, 600))
     canvas_w, canvas_h = (1, 1), (1, 2)
     math(10, "max(1, floor(1024 / max(a, b)))", {"a": canvas_w, "b": canvas_h}, "Pixels of picture a canvas pixel", (400, 700))
     math(11, "ceil(a * b / 16) * 16", {"a": canvas_w, "b": (10, 1)}, "Picture width", (400, 900))
     math(12, "ceil(a * b / 16) * 16", {"a": canvas_h, "b": (10, 1)}, "Picture height", (400, 1100))
     before = "masterpiece, best quality, full body, solo,"
-    after = "pixel art, thick black outline, simple background, green background"
+    after = "pixel art, thick black outline, simple background,"
+    node(8, "ETN_Parameter", ["Backdrop", "text", "green", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Backdrop", "type": "text", "default": "green", "min": -1e10, "max": 1e10},
+         title="Backdrop: the colour the app lays the sprite on, named (from the app)", pos=(0, 640))
     node(13, "StringConcatenate", [before, "", " "], {"string_b": (2, 0)}, [("STRING", "STRING")],
          widget_links=["string_b"], api_widgets={"string_a": before, "delimiter": " "}, pos=(400, 0))
     node(14, "StringConcatenate", ["", after, ", "], {"string_a": (13, 0)}, [("STRING", "STRING")],
@@ -790,7 +805,12 @@ def character_in_pose():
          [("MODEL", "MODEL")], widget_links=["mode", "strength"],
          api_widgets={"adapter": "snapref_v1a.safetensors", "ref_in_uncond": False, "ref_megapixels": 1.0},
          title="SnapRef: who to draw", pos=(1200, 400))
-    node(23, "CLIPTextEncode", [""], {"clip": (21, 0), "text": (14, 0)}, [("CONDITIONING", "CONDITIONING")],
+    node(31, "StringConcatenate", ["", "", " "], {"string_a": (14, 0), "string_b": (8, 0)}, [("STRING", "STRING")],
+         widget_links=["string_a", "string_b"], api_widgets={"delimiter": " "}, pos=(800, 120))
+    node(32, "StringConcatenate", ["", "background", " "], {"string_a": (31, 0)}, [("STRING", "STRING")],
+         widget_links=["string_a"], api_widgets={"string_b": "background", "delimiter": " "},
+         title="... on the backdrop's colour", pos=(800, 200))
+    node(23, "CLIPTextEncode", [""], {"clip": (21, 0), "text": (32, 0)}, [("CONDITIONING", "CONDITIONING")],
          widget_links=["text"], pos=(1200, 0))
     negative = "worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text"
     node(24, "CLIPTextEncode", [negative], {"clip": (21, 0)}, [("CONDITIONING", "CONDITIONING")],

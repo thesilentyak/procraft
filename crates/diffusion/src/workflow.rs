@@ -1004,9 +1004,9 @@ mod tests {
         let w = Workflow::parse("Anima pixels", include_str!("../tests/workflows/pixel-art-anima.json")).unwrap();
         let params = w.parameters(&Map::new());
         let names: Vec<_> = params.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["Colours", "Palette", "Prompt", "Strength"]);
-        assert_eq!(params[0].kind, ParamKind::Number { min: Some(4.0), max: Some(256.0), integer: true });
-        assert_eq!(params[3].kind, ParamKind::Number { min: Some(0.6), max: Some(1.0), integer: false });
+        assert_eq!(names, ["Backdrop", "Colours", "Palette", "Prompt", "Strength"]);
+        assert_eq!(params[1].kind, ParamKind::Number { min: Some(4.0), max: Some(256.0), integer: true });
+        assert_eq!(params[4].kind, ParamKind::Number { min: Some(0.6), max: Some(1.0), integer: false });
         let run = inputs(&[("Prompt", ParamValue::Text("a fox knight".into()))]);
         let prepared = w.prepare(&params, &run, &Map::new()).unwrap();
         assert_eq!(input(&prepared, "StringConcatenate", "string_b"), "a fox knight");
@@ -1031,19 +1031,31 @@ mod tests {
             .unwrap();
         let params = w.parameters(&Map::new());
         let names: Vec<_> = params.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["Character", "Colours", "Keep style", "Likeness", "Palette", "Prompt"]);
-        assert_eq!(params[0].kind, ParamKind::ImageLayer);
-        assert_eq!(params[2].kind, ParamKind::Toggle);
-        assert_eq!(params[2].default, "true");
-        assert_eq!(params[3].kind, ParamKind::Number { min: Some(0.0), max: Some(2.0), integer: false });
+        assert_eq!(names, ["Backdrop", "Character", "Colours", "Keep style", "Likeness", "Palette", "Prompt"]);
+        assert_eq!(params[1].kind, ParamKind::ImageLayer);
+        assert_eq!(params[3].kind, ParamKind::Toggle);
+        assert_eq!(params[3].default, "true");
+        assert_eq!(params[4].kind, ParamKind::Number { min: Some(0.0), max: Some(2.0), integer: false });
+        assert_eq!(params[4].default, "1");
         let run = inputs(&[
             ("Prompt", ParamValue::Text("walking, side view".into())),
             ("Keep style", ParamValue::Toggle(false)),
             ("Likeness", ParamValue::Number(1.0)),
+            ("Backdrop", ParamValue::Text("blue".into())),
         ]);
         let prepared = w.prepare(&params, &run, &Map::new()).unwrap();
         assert_eq!(input(&prepared, "StringConcatenate", "string_b"), "walking, side view");
         assert_eq!(input(&prepared, "ComfySwitchNode", "switch"), false);
+        let texts: Vec<String> = prepared
+            .graph
+            .to_json()
+            .as_object()
+            .unwrap()
+            .values()
+            .filter(|n| n["class_type"] == "StringConcatenate")
+            .map(|n| n["inputs"]["string_b"].to_string())
+            .collect();
+        assert!(texts.iter().any(|t| t == "\"blue\""), "the backdrop named in the prompt: {texts:?}");
         assert_eq!(input(&prepared, "SnapRef", "strength"), 1.0);
         assert_eq!(input(&prepared, "SnapRef", "adapter"), "snapref_v1a.safetensors");
         assert_eq!(input(&prepared, "KSampler", "seed"), 7);

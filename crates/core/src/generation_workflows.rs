@@ -256,7 +256,12 @@ impl Generation {
     pub fn workflow_parameters(&self, id: String) -> Vec<ParameterInfo> {
         let server = self.worker.server();
         match self.workflow_by_id(&server, &id) {
-            Ok(workflow) => workflow.parameters(&server.node_info).iter().map(ParameterInfo::from).collect(),
+            Ok(workflow) => workflow
+                .parameters(&server.node_info)
+                .iter()
+                .filter(|p| !is_backdrop(p))
+                .map(ParameterInfo::from)
+                .collect(),
             Err(_) => Vec::new(),
         }
     }
@@ -349,7 +354,8 @@ impl Generation {
         let palette_mode = run.palette_mode.unwrap_or_else(|| {
             if pasted_pal.is_some() {
                 PaletteMode::Paste
-            } else if is_animation {
+            } else if is_animation || params.iter().any(|p| p.kind == ParamKind::ImageLayer) {
+                // animations and workflows given a picture of the character keep the sprite's colours
                 PaletteMode::Auto
             } else {
                 PaletteMode::Off
@@ -388,6 +394,11 @@ impl Generation {
             }
             let bg = procraft_engine::pixel::backdrop_colour(&frames, active_paste.as_deref().unwrap_or(&[]));
             backdrop = Some(bg);
+            // a workflow that asks its model for a plain background names the one picked
+            for param in params.iter().filter(|p| is_backdrop(p)) {
+                let word = procraft_engine::pixel::backdrop_word(bg).to_owned();
+                values.insert(param.name.clone(), ParamValue::Text(word));
+            }
             if let Some(reference) = canvas.reference.as_ref() {
                 let mut pic = reference.clone();
                 crate::generation::on_colour(&mut pic.rgba, bg);
@@ -576,6 +587,13 @@ fn combined_colours(first: &[u8], last: &[u8], most: usize) -> Option<Vec<[u8; 3
         }
     }
     (!colours.is_empty()).then_some(colours)
+}
+
+/// A workflow's `Backdrop` text parameter: filled by the app on pixel art with the name of the
+/// backdrop colour it lays everything on ("green", "blue"…), so the prompt can ask for that
+/// background; never shown.
+fn is_backdrop(p: &Param) -> bool {
+    p.kind == ParamKind::Text && p.name.trim().eq_ignore_ascii_case("backdrop")
 }
 
 /// The RGB colours parsed from a workflow's `Palette` text parameter, if present and non-empty.
