@@ -716,6 +716,110 @@ def pixel_from_anima():
     return nodes
 
 
+def character_in_pose():
+    """Character in a pose (Anima + SnapRef): one picture of the character (a layer, blown up with
+    hard edges to about a megapixel) goes to SnapRef, which keeps its face, hair, outfit and, with
+    Keep style on, its drawing style; the prompt says only the pose and the scene. Anima draws it as
+    pixel art on green at about a megapixel, and SpriteFusion's Pixel Snapper takes it back to the
+    canvas's pixels (the app then takes the green away everywhere and puts it on the palette).
+
+    SnapRef v1a (huggingface.co/0ppxnhximxr/snapref-v1a): the node pack in custom_nodes/snapref and
+    snapref_v1a.safetensors in models/loras; settings as its card recommends (euler, simple, 30
+    steps, cfg 4.5). Likeness is its strength, a log scale: 0 as trained, 1 about 2.7 times the
+    attention to the picture (holds the outfit better, a little slower)."""
+    unet = "anima-base-v1.0.safetensors"
+    nodes = []
+
+    def node(nid, cls, widgets, links, outputs, widget_links=(), api_widgets=None, title=None, pos=(0, 0)):
+        nodes.append(dict(id=nid, cls=cls, widgets=widgets, links=links, outputs=outputs,
+                          widget_links=set(widget_links), api=api_widgets or {}, title=title, pos=pos))
+
+    maths = [("FLOAT", "FLOAT"), ("INT", "INT"), ("BOOL", "BOOLEAN")]
+
+    def math(nid, expression, values, title, pos):
+        node(nid, "ComfyMathExpression", [expression], {f"values.{k}": v for k, v in values.items()}, maths,
+             api_widgets={"expression": expression}, title=title, pos=pos)
+
+    node(1, "ETN_KritaCanvas", [], {}, [("image", "IMAGE"), ("width", "INT"), ("height", "INT"), ("seed", "INT"), ("mask", "MASK")],
+         title="Canvas (from the app)", pos=(0, 700))
+    node(2, "ETN_Parameter", ["Prompt", "prompt (positive)", "", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Prompt", "type": "prompt (positive)", "default": "", "min": -1e10, "max": 1e10},
+         title="Prompt: the pose and the scene (from the app)", pos=(0, 0))
+    node(3, "ETN_Parameter", ["Colours", "number (integer)", "32", 4, 256], {}, [("value", "*")],
+         api_widgets={"name": "Colours", "type": "number (integer)", "default": "32", "min": 4, "max": 256},
+         title="Colours (from the app)", pos=(0, 200))
+    node(4, "ETN_Parameter", ["Palette", "text", "", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Palette", "type": "text", "default": "", "min": -1e10, "max": 1e10},
+         title="Palette: hex colours, or empty (from the app)", pos=(0, 300))
+    node(5, "ETN_KritaImageLayer", ["Character"], {}, [("image", "IMAGE"), ("mask", "MASK")],
+         api_widgets={"name": "Character"}, title="Character: a picture of them (from the app)", pos=(0, 400))
+    node(6, "ETN_Parameter", ["Keep style", "toggle", "true", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Keep style", "type": "toggle", "default": "true", "min": -1e10, "max": 1e10},
+         title="Keep style: on, the picture's drawing style too; off, only the character (from the app)", pos=(0, 520))
+    node(7, "ETN_Parameter", ["Likeness", "number", "0", 0, 2], {}, [("value", "*")],
+         api_widgets={"name": "Likeness", "type": "number", "default": "0", "min": 0, "max": 2},
+         title="Likeness: 0 as trained, higher holds the outfit closer (from the app)", pos=(0, 600))
+    canvas_w, canvas_h = (1, 1), (1, 2)
+    math(10, "max(1, floor(1024 / max(a, b)))", {"a": canvas_w, "b": canvas_h}, "Pixels of picture a canvas pixel", (400, 700))
+    math(11, "ceil(a * b / 16) * 16", {"a": canvas_w, "b": (10, 1)}, "Picture width", (400, 900))
+    math(12, "ceil(a * b / 16) * 16", {"a": canvas_h, "b": (10, 1)}, "Picture height", (400, 1100))
+    before = "masterpiece, best quality, full body, solo,"
+    after = "pixel art, thick black outline, simple background, green background"
+    node(13, "StringConcatenate", [before, "", " "], {"string_b": (2, 0)}, [("STRING", "STRING")],
+         widget_links=["string_b"], api_widgets={"string_a": before, "delimiter": " "}, pos=(400, 0))
+    node(14, "StringConcatenate", ["", after, ", "], {"string_a": (13, 0)}, [("STRING", "STRING")],
+         widget_links=["string_a"], api_widgets={"string_b": after, "delimiter": ", "}, title="The whole prompt",
+         pos=(800, 0))
+    node(15, "ImageScale", ["nearest-exact", 1024, 1024, "disabled"], {"image": (5, 0), "width": (11, 1), "height": (12, 1)},
+         [("IMAGE", "IMAGE")], widget_links=["width", "height"],
+         api_widgets={"upscale_method": "nearest-exact", "crop": "disabled"}, title="The character, blown up", pos=(800, 500))
+    node(16, "PrimitiveString", ["cs"], {}, [("STRING", "STRING")], api_widgets={"value": "cs"},
+         title="Character and style", pos=(400, 1300))
+    node(17, "PrimitiveString", ["char"], {}, [("STRING", "STRING")], api_widgets={"value": "char"},
+         title="Character only", pos=(400, 1400))
+    node(18, "ComfySwitchNode", [True], {"switch": (6, 0), "on_true": (16, 0), "on_false": (17, 0)}, [("output", "*")],
+         widget_links=["switch"], title="SnapRef mode", pos=(800, 1300))
+    node(20, "UNETLoader", [unet, "default"], {}, [("MODEL", "MODEL")],
+         api_widgets={"unet_name": unet, "weight_dtype": "default"}, pos=(800, 200))
+    node(21, "CLIPLoader", ["qwen_3_06b_base.safetensors", "omnigen2", "default"], {}, [("CLIP", "CLIP")],
+         api_widgets={"clip_name": "qwen_3_06b_base.safetensors", "type": "omnigen2", "device": "default"}, pos=(800, 360))
+    node(22, "VAELoader", ["qwen_image_vae.safetensors"], {}, [("VAE", "VAE")],
+         api_widgets={"vae_name": "qwen_image_vae.safetensors"}, pos=(800, 680))
+    node(19, "SnapRef", ["snapref_v1a.safetensors", "cs", False, 1.0, 0.0],
+         {"model": (20, 0), "clip": (21, 0), "vae": (22, 0), "image": (15, 0), "mode": (18, 0), "strength": (7, 0)},
+         [("MODEL", "MODEL")], widget_links=["mode", "strength"],
+         api_widgets={"adapter": "snapref_v1a.safetensors", "ref_in_uncond": False, "ref_megapixels": 1.0},
+         title="SnapRef: who to draw", pos=(1200, 400))
+    node(23, "CLIPTextEncode", [""], {"clip": (21, 0), "text": (14, 0)}, [("CONDITIONING", "CONDITIONING")],
+         widget_links=["text"], pos=(1200, 0))
+    negative = "worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text"
+    node(24, "CLIPTextEncode", [negative], {"clip": (21, 0)}, [("CONDITIONING", "CONDITIONING")],
+         api_widgets={"text": negative}, pos=(1200, 200))
+    node(25, "EmptySD3LatentImage", [1024, 1024, 1], {"width": (11, 1), "height": (12, 1)}, [("LATENT", "LATENT")],
+         widget_links=["width", "height"], api_widgets={"batch_size": 1}, pos=(1200, 700))
+    node(26, "KSampler", [0, "fixed", 30, 4.5, "euler", "simple", 1.0],
+         {"model": (19, 0), "seed": (1, 3), "positive": (23, 0), "negative": (24, 0), "latent_image": (25, 0)},
+         [("LATENT", "LATENT")], widget_links=["seed"],
+         api_widgets={"steps": 30, "cfg": 4.5, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0},
+         pos=(1600, 0))
+    node(27, "VAEDecode", [], {"samples": (26, 0), "vae": (22, 0)}, [("IMAGE", "IMAGE")], pos=(1600, 400))
+    node(28, "SpriteFusionPixelSnapper",
+         [32, 8.0, "exact_size", 1, 64, 64, "connected_chroma_key", "auto", 32, "majority", "", "uniform"],
+         {"image": (27, 0), "colors": (3, 0), "pixel_size": (10, 0), "exact_width": canvas_w, "exact_height": canvas_h,
+          "custom_palette": (4, 0)},
+         [("image", "IMAGE"), ("grid_width", "INT"), ("grid_height", "INT"), ("mask", "MASK"), ("key_color_used", "STRING")],
+         widget_links=["colors", "pixel_size", "exact_width", "exact_height", "custom_palette"],
+         api_widgets={"output_mode": "exact_size", "output_scale": 1, "transparency": "connected_chroma_key",
+                      "key_color": "auto", "key_tolerance": 32, "cell_method": "majority", "grid_mode": "uniform"},
+         title="Onto the canvas's pixels, the green round the sprite taken out", pos=(2000, 0))
+    node(29, "JoinImageWithAlpha", [], {"image": (28, 0), "alpha": (28, 3)}, [("IMAGE", "IMAGE")],
+         title="Transparent round it", pos=(2400, 0))
+    node(30, "ETN_KritaOutput", [0, 0, "", "default", False], {"images": (29, 0)}, [],
+         api_widgets={"x": 0, "y": 0, "name": "", "batch_mode": "default", "resize_canvas": False},
+         title="Back to the app", pos=(2800, 0))
+    return nodes
+
+
 def widget_inputs(n):
     # the inputs that are widgets given a link
     types = {"text": "STRING", "seed": "INT", "denoise": "FLOAT", "prompt": "STRING", "width": "INT",
@@ -724,7 +828,8 @@ def widget_inputs(n):
              "scale_by": "FLOAT", "pixel_size": "FLOAT", "exact_width": "INT", "exact_height": "INT",
              "custom_palette": "STRING", "switch": "BOOLEAN", "x": "INT", "y": "INT", "length": "INT",
              "noise_seed": "INT", "num_frames": "INT", "start_index": "INT", "batch_size": "INT", "columns": "INT", "cell_width": "INT",
-             "cell_height": "INT", "cols": "INT", "string_a": "STRING", "colors": "INT"}
+             "cell_height": "INT", "cols": "INT", "string_a": "STRING", "colors": "INT", "mode": "COMBO",
+             "strength": "FLOAT"}
     return [(w, types.get(w, "*")) for w in n["widget_links"]]
 
 
@@ -799,6 +904,7 @@ if __name__ == "__main__":
         (pixel_inbetween(), "ProCraft - Pixel in-between (MiniMax H3)"),
         (inbetween(), "ProCraft - In-between (MiniMax H3)"),
         (pixel_from_anima(), "ProCraft - Pixel art (Anima)"),
+        (character_in_pose(), "ProCraft - Character in a pose (Anima)"),
     ]
     for nodes, name in made:
         json.dump(to_ui(nodes, name), open(f"{where}/{name}.json", "w"), indent=2)

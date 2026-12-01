@@ -1026,6 +1026,33 @@ mod tests {
     }
 
     #[test]
+    fn the_character_in_a_pose_starter_reads_and_prepares() {
+        let w = Workflow::parse("Character in a pose", include_str!("../tests/workflows/character-in-pose-anima.json"))
+            .unwrap();
+        let params = w.parameters(&Map::new());
+        let names: Vec<_> = params.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Character", "Colours", "Keep style", "Likeness", "Palette", "Prompt"]);
+        assert_eq!(params[0].kind, ParamKind::ImageLayer);
+        assert_eq!(params[2].kind, ParamKind::Toggle);
+        assert_eq!(params[2].default, "true");
+        assert_eq!(params[3].kind, ParamKind::Number { min: Some(0.0), max: Some(2.0), integer: false });
+        let run = inputs(&[
+            ("Prompt", ParamValue::Text("walking, side view".into())),
+            ("Keep style", ParamValue::Toggle(false)),
+            ("Likeness", ParamValue::Number(1.0)),
+        ]);
+        let prepared = w.prepare(&params, &run, &Map::new()).unwrap();
+        assert_eq!(input(&prepared, "StringConcatenate", "string_b"), "walking, side view");
+        assert_eq!(input(&prepared, "ComfySwitchNode", "switch"), false);
+        assert_eq!(input(&prepared, "SnapRef", "strength"), 1.0);
+        assert_eq!(input(&prepared, "SnapRef", "adapter"), "snapref_v1a.safetensors");
+        assert_eq!(input(&prepared, "KSampler", "seed"), 7);
+        assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_width"), 64);
+        assert_eq!(prepared.outputs.len(), 1);
+        assert!(!w.animates());
+    }
+
+    #[test]
     fn seeds_fit_a_node_s_range() {
         let spec = json!(["INT", {"min": 10, "max": 19}]);
         assert_eq!(fit_seed(15, Some(&spec)), 15);
