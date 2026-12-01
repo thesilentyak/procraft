@@ -1762,6 +1762,7 @@ impl Interface {
                 TouchCommand::ViewMoved | TouchCommand::ViewSettles | TouchCommand::BrushChanged => {}
                 // the guide editor: a touch on the canvas closes its options; the guide is read each frame
                 TouchCommand::GuideTouched => self.guide_editor.touched(),
+                TouchCommand::PuppetChanged => {}
                 TouchCommand::GuideChanged => {}
                 TouchCommand::GuideNodeTapped { point, x, y } => {
                     self.guide_editor.node_tapped(ctx, point, egui::pos2(x, y) / ctx.pixels_per_point());

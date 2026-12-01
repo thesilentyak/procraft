@@ -163,6 +163,8 @@ impl State {
         let banded = self.transform.is_none();
         // what filter layers run, before they are drawn
         self.give_layer_filters();
+        // puppet mode shows the puppet alone, for this frame only
+        let puppet_was = self.puppet_shows();
         // a model is drawn in place of the flat canvas, and the drawing pad may be a sphere
         if self.scene_shown() {
             let convert = colours_to(self.doc.profile, screen);
@@ -260,6 +262,7 @@ impl State {
                 }
             }
         }
+        self.puppet_shown(puppet_was);
         self.heed_filter_run();
         // a time-lapse frame asked for: taken once this frame has laid what it waited for (a model
         // or the pad as a sphere lays the canvas only as a read does: taken at once)

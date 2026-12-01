@@ -322,6 +322,7 @@ class CanvasSurfaceView(context: Context, private val vm: CanvasViewModel) : Sur
             // added a point; a handle tapped shows its menu
             TouchCommand.GuideTouched -> vm.guideTouched(touched = true)
             TouchCommand.GuideChanged -> vm.guideTouched(touched = false)
+            TouchCommand.PuppetChanged -> vm.puppet.refresh()
             is TouchCommand.GuideNodeTapped -> vm.guideNodeMenu = CanvasViewModel.GuideNodeMenu(c.point?.toInt(), Offset(c.x, c.y))
         }
     }

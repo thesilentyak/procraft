@@ -251,6 +251,11 @@ Package `io.github.hekel1989.procraftdiffusion.debug` (the old ProCraft debug ap
   The AI panel's MASK & BOX part (`GenerationMask.kt`, `desktop/src/generation_box.rs`).
   Animate with AI inside a mask keeps the sprite outside it. Checked on the desktop; the tablet
   next.
+- **Puppets** (`docs/pixel-art/08-puppet-design.md`, a pose maker): P1–P3 built 2026-11-30
+  (`crates/engine/src/puppet.rs`, `crates/core/src/puppet.rs`, `android/.../ui/PuppetUi.kt`).
+  Layer menu › Make a Puppet (pixel art or animated canvases): Parts (Pick, Make a part, Fill
+  behind, Add drawing), Joints (drag dots, Hangs from), Pose (drag to turn, Rest, Mirror, Add as
+  frame, Replace frame); Frame options › Edit Pose. P4 (In-between the poses) waits; desktop is P5.
 
 ## Working with DeepSeek (optional)
 

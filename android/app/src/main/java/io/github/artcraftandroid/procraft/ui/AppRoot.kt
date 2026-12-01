@@ -85,6 +85,7 @@ private fun ScreensShown(vm: CanvasViewModel, keptClear: Clearance) {
     BackHandler {
         when {
             vm.guideEditing -> vm.closeGuideEditor(keep = false)
+            vm.puppet.open -> vm.puppet.close()
             vm.cropRect != null -> vm.endCrop(false)
             vm.lightingStudioOpen -> vm.closeLightingStudio(keep = false)
             vm.studioOpen -> vm.closeStudio(keep = false)
@@ -151,6 +152,7 @@ private fun ScreensShown(vm: CanvasViewModel, keptClear: Clearance) {
             if (vm.selecting) SelectionOverlay(vm, Pc.barShown)
             // image generation's box, while the AI panel is open or it's being set
             io.github.artcraftandroid.procraft.generation.GenerationUi.BoxOverlay(vm)
+            PuppetOverlay(vm)
             vm.picking?.let { pick ->
                 val pickingZ = if (pick.fromReference) 1f else 0f
                 Loupe(pick, CanvasSpace.color(vm.colorRgb()), Modifier.zIndex(pickingZ))
@@ -621,6 +623,7 @@ private fun ScreensShown(vm: CanvasViewModel, keptClear: Clearance) {
                 goesWith = { if (vm.selecting && !vm.barsHidden) SelectionPopover(vm, maxWidth, maxHeight) },
             ) { SelectionToolbar(vm, maxWidth) }
             GuideEditor(vm)
+            PuppetBar(vm)
             LightingStudio(vm)
             BrushStudio(vm)
             io.github.artcraftandroid.procraft.generation.GenerationUi.StyleStudio(vm)

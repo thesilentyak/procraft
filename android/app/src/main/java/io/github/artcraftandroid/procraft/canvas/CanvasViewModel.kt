@@ -2118,6 +2118,9 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var guideEditing by mutableStateOf(false)
         private set
+
+    /** Puppet mode (ui/PuppetUi.kt). */
+    val puppet by lazy { io.github.artcraftandroid.procraft.ui.PuppetState(this) }
     var symmetryOptionsOpen by mutableStateOf(false)
 
     /**
@@ -10397,6 +10400,7 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
         refreshCanvasSpace(s)
         refreshFlags()
         refreshAnimation()
+        puppet.refresh()
     }
 
     private fun refreshFlags() {

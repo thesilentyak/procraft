@@ -97,3 +97,11 @@ when something gets a name, and change it here first when a name changes.
 | **Insert a sprite sheet** | Actions › Add: a sheet picture from anywhere read into clean, lined-up frames as a named animation. | "Insert a sprite sheet" |
 | **Import sheet** (docs only) | Its window: the sheet with each frame boxed, the frames playing, Name, and Not right? (Grid, Background). | "Import 8 frames" |
 | **In-between with AI** | Frame options: fills the middle frames between this frame and the next using MiniMax H3 First & Last Frame. | "In-between with AI…" |
+| **Puppet** | A character split into parts that turn about joints, posed and drawn into frames (`08-puppet-design.md`). | "Make a Puppet", "Open Puppet" |
+| **Puppet group** | The hidden group holding a puppet's parts (hidden, so it isn't a frame). | "Puppet" |
+| **Part** / **Swap part** | One layer of a puppet / a part with several drawings to swap between (a group inside the puppet). | the layer's name ("arm 2") |
+| **Joint** / **Root** | The point a part turns about / the part that carries the rest. | the dots; "Hangs from" |
+| **Puppet mode** | The mode with the puppet bar: the steps **Parts**, **Joints**, **Pose**. | "Parts", "Joints", "Pose", "Done" |
+| **Pose** / **Pose frame** | The puppet's turns and nudges / a frame drawn from a pose, kept with it. | "Add as frame", "Replace frame", "Edit Pose" |
+| **Fill behind** | Fills the gap a cut part left, from the picture's own colours. | "Fill behind" |
+| **In-between the poses** | (P4, later) AI in-betweens for each pair of pose frames. | "In-between the poses" |

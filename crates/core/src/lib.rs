@@ -96,6 +96,7 @@ mod palettes;
 mod pick;
 mod pickers;
 mod pixel_art;
+mod puppet;
 mod sprite_sheet;
 mod sprite_sheet_import;
 /// A picker plugin's picture compiled: whose it is, its code, the keys it reads its controls by.
@@ -305,6 +306,7 @@ pub use project::{
 };
 pub use project::{PackageTimeLapse, artwork_plays, artwork_preview_png, package_time_lapse, preview_side};
 pub use project::{PagesOutcome, PsdOutcome, import_pages, import_psd};
+pub use puppet::{PuppetPartView, PuppetStep, PuppetView};
 pub use quick_menu::{
     QuickAction, QuickMenuSet, pen_button_actions, pen_button_actions_saved, pen_button_choices,
     pen_button_plugin_actions, pen_buttons_saved, quick_action_adjusts, quick_action_label, quick_actions_listed,
@@ -957,6 +959,8 @@ pub(crate) struct State {
     colour_source: Option<selection::ColourSource>,
     /// The selection tool's Mask: its brush size, and a stroke under way.
     mask_stroke: mask_brush::MaskStroke,
+    /// Puppet mode, while open.
+    puppet: Option<puppet::PuppetSession>,
     /// An adjustment is open on the current layer, and what it last drew.
     adjusting: bool,
     /// The open adjustment's values, as the apps show them (adjusting.rs).
@@ -2381,6 +2385,7 @@ impl CanvasSession {
             pixel_freehand_before: None,
             colour_source: None,
             mask_stroke: mask_brush::MaskStroke::default(),
+            puppet: None,
             feather_base: None,
             feather_edge: false,
             selection_outlines: Vec::new(),
@@ -2612,7 +2617,7 @@ impl CanvasSession {
         // can't take strokes on take no paint
         if st.doc.is_locked(current)
             || st.plugin_layer_off(current)
-            || st.doc.unseen(current).is_some()
+            || (st.doc.unseen(current).is_some() && !st.puppet_paints(current))
             || st.doc.layer(current).is_none_or(|l| {
                 l.kind == procraft_engine::document::LayerKind::Group || l.text.is_some() || l.filter.is_some()
             })

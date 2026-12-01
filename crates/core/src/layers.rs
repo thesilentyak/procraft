@@ -159,6 +159,8 @@ pub enum LayerOption {
     MergeDown,
     CombineDown,
     MergeMask,
+    /// Make a Puppet, or Open Puppet (on pixel art or an animation; docs/pixel-art/08).
+    Puppet,
 }
 
 /// A row of a layer's options menu: what it does, its label, whether it can be chosen, and for a
@@ -548,7 +550,9 @@ impl CanvasSession {
             let g = &self.shared.lock().doc.guide;
             g.on || g.set_up
         };
-        layer_options(l, masked, guided)
+        let mut rows = layer_options(l, masked, guided);
+        rows.extend(self.puppet_row(l));
+        rows
     }
 
     /// Top layer first, as the panel lists them.
@@ -898,7 +902,10 @@ impl CanvasSession {
         }
         let layers = self.layers();
         let l = layers.iter().find(|l| l.current)?;
-        let unseen = self.shared.lock().doc.unseen(LayerId(l.id));
+        let unseen = {
+            let st = self.shared.lock();
+            st.doc.unseen(LayerId(l.id)).filter(|_| !st.puppet_paints(LayerId(l.id)))
+        };
         if l.locked {
             Some(Blocked::Locked)
         } else if unseen.is_some() {

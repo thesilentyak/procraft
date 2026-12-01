@@ -440,6 +440,13 @@ private fun ColumnScope.FrameOptionsPage(vm: CanvasViewModel) {
         Row(Modifier.fillMaxWidth().height(44.dp).clickable { vm.deleteFrame() }.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Delete", color = Pc.PanelTitle, fontSize = 17.sp)
         }
+        // a frame drawn from a puppet's pose: back into puppet mode with that pose
+        if (vm.session?.currentFramePosed() == true) {
+            RowLine()
+            Row(Modifier.fillMaxWidth().height(44.dp).clickable { vm.puppet.editPose() }.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Edit Pose", color = Pc.PanelTitle, fontSize = 17.sp)
+            }
+        }
         // a plugin's in-betweens: a frame drawn between this one and the next
         if (vm.tweensOn && !a.pages && vm.heldPlace == 0 && index < last) {
             RowLine()

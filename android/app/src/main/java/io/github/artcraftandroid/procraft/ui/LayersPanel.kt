@@ -1428,6 +1428,7 @@ private fun LayerOptions(open: Boolean, vm: CanvasViewModel, l: LayerInfo, rowY:
                         LayerOption.MERGE_DOWN -> { { vm.mergeDown(l) } }
                         LayerOption.COMBINE_DOWN -> { { vm.combineDown(l) } }
                         LayerOption.MERGE_MASK -> { { vm.mergeMask(l) } }
+                        LayerOption.PUPPET -> { { vm.puppet.fromLayer(l) } }
                         LayerOption.CONTROL_LAYER -> { { choosingControl = true } }
                     }
                     Option(r.label, checked = r.switchOn, enabled = r.enabled, onClick = { act(); if (r.option != LayerOption.CONTROL_LAYER) onDone() })

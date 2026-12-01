@@ -10,8 +10,9 @@ The proposal's principles hold: new files with thin hooks, mobile first, the ste
 user, every guess changeable afterwards.
 
 Status: **agreed** 2026-11-30 (rewritten as the pose maker, option A, from the first draft of
-2026-11-27 with its timeline and baking; Gemini's review folded in). P1–P3 being built; P4 (In-between
-the poses) waits, as the user asked, the frame strip's In-between with AI… doing each pair meanwhile. Parts A–F are
+2026-11-27 with its timeline and baking; Gemini's review folded in). P1–P3 built 2026-11-30 (engine, core,
+Android; see "As built" below); P4 (In-between the poses) waits, as the user asked, the frame strip's
+In-between with AI… doing each pair meanwhile. Parts A–F are
 written to go to ProCraft; G and H (the AI and the PC's help) are this fork's.
 
 ## A. What's kept, and where
@@ -261,6 +262,28 @@ options, **In-between the poses…**:
   layer under the part, as Generate on a mask does today (the mask and box of M10), the prompt left
   as the user had it. No new workflow.
 
+### As built (P2–P3, 2026-11-30)
+
+Where the build differs from the sections above, or settles what they left open:
+
+- **Make a Puppet** shows in the layer menu on a pixel art canvas or one with an animation (a
+  plain painting's menu stays as ProCraft's). The desktop hides the row until P5.
+- **The canvas shows the puppet alone** only while drawing the screen: the document's own solo and
+  the group's hidden switch are left as they are (so nothing about the artwork changes by opening
+  the mode), and strokes go into the puppet's layers while the mode is open (Parts and Joints).
+- **The bar** (`PuppetUi.kt`, the selection toolbar's look): Parts has Pick, Clear, Make a part
+  (its kinds in a popover, chosen before the cut), Fill behind and Add drawing; Joints has Hangs
+  from (a popover of the other parts and "Nothing (it carries the rest)"); Pose has Rest, Mirror,
+  Drawing (a swap part's drawings), Add as frame and Replace frame. Done is last; Back closes too.
+  The bar steps aside while the selection tool is open, so a lasso can tidy a part.
+- **The current part** is the one last made, or the one tapped in Joints and Pose (a tap in Parts
+  picks). There's no chip row of parts yet: the layers panel lists them.
+- **Dots** take a touch within 14 points; in Pose a drag near a dot shifts that part, elsewhere on
+  a part turns it, on the root moves the puppet. Whole degrees and whole pixels on pixel art.
+- **Fill with AI** (H2) waits for P6; the core already selects the gap (`puppet_select_gap`).
+- **Edit Pose** opens with the frame itself as the ghost, so the old pose shows faint under the
+  new one.
+
 ## I. Milestones
 
 - **P1, engine** (`puppet.rs`, with tests): the data and its repairs and offset; the guesses;
@@ -306,3 +329,4 @@ options, **In-between the poses…**:
 | 2026-11-30 | From Gemini's review: a ground line and the frame before shown faint while posing; the canvas grows when a pose reaches past it; joints move with the canvas's origin; Clear beside Pick; RotSprite clears hidden colours first and turns right angles exactly |
 | 2026-11-30 | The Mask brush (M10) works for picking parts too: paint a part, then Make a part |
 | 2026-11-30 | Agreed; build P1–P3 first, P4 (In-between the poses) later |
+| 2026-11-30 | Built P1–P3; Make a Puppet only on pixel art or animated canvases; the puppet shown alone at draw time, the document untouched |

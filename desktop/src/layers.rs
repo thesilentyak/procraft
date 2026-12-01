@@ -1564,7 +1564,9 @@ impl Layers {
         row_y: f32,
         backdrops: &mut Vec<f32>,
     ) {
-        let rows: Vec<LayerOptionRow> = session.layer_options(l.id);
+        // (puppets are posed on Android for now)
+        let rows: Vec<LayerOptionRow> =
+            session.layer_options(l.id).into_iter().filter(|r| r.option != LayerOption::Puppet).collect();
         // a plugin's actions for the layer, after the app's own
         let actions = std::mem::take(&mut self.plugin_actions);
         let count = rows.len() + actions.len();
@@ -1651,6 +1653,7 @@ impl Layers {
             LayerOption::MergeDown => _ = session.merge_down(l.id),
             LayerOption::CombineDown => _ = session.combine_down(l.id),
             LayerOption::MergeMask => _ = session.merge_mask(l.id),
+            LayerOption::Puppet => {}
         }
     }
 

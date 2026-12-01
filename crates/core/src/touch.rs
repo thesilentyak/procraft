@@ -441,6 +441,8 @@ pub enum TouchCommand {
     /// canvas (its popovers close); what it took was dragged, or a tap gave a perspective guide a
     /// new point. Either way the guide reads anew.
     GuideTouched,
+    /// Puppet mode: a touch posed the puppet, moved a joint or chose a part (its view changed).
+    PuppetChanged,
     GuideChanged,
     /// A tap on one of the guide editor's handles, at window point (`x`, `y`): a perspective
     /// guide's point (`point`, its place) offers Delete ([`CanvasSession::remove_vanishing_point`]),
@@ -493,6 +495,8 @@ enum Mode {
     Held,
     /// The guide editor's touch: it drags the guide's handle it took, if any.
     Guide,
+    /// Puppet mode's touch: it poses the puppet, moves a joint or picks a part.
+    Puppet,
 }
 
 /// A drag on perspective blur's puck: it moves the puck (held this far from its centre, window
@@ -675,6 +679,8 @@ pub(crate) struct Touches {
     /// The guide editor is open, what its touch took, and whether the touch has gone past
     /// [`GUIDE_SLOP`].
     guide_editing: bool,
+    /// Puppet mode takes a lone touch ([`CanvasSession::set_touch_puppet_takes`]).
+    puppet: bool,
     guide_grab: Option<crate::guide::GuideGrab>,
     guide_moved: bool,
     /// Window pixels a point: how far a touch has to go.
@@ -778,6 +784,7 @@ impl Default for Touches {
             view_only: false,
             held: None,
             guide_editing: false,
+            puppet: false,
             guide_grab: None,
             guide_moved: false,
             scale: 1.0,
@@ -1266,6 +1273,12 @@ impl CanvasSession {
         t.guide_grab = None;
     }
 
+    /// Puppet mode takes a lone touch (or not): it poses, moves a joint or picks a part, as the
+    /// guide editor's does; two fingers move the view, and tapped they undo as ever.
+    pub(crate) fn set_touch_puppet_takes(&self, takes: bool) {
+        self.touches().puppet = takes;
+    }
+
     /// Continue filling on (each touch on the canvas fills with `fill`) or off.
     pub fn set_touch_filling(&self, fill: Option<Fill>) {
         self.touches().filling = fill;
@@ -1453,8 +1466,8 @@ impl CanvasSession {
         // fit it with a quick pinch in
         let locked = |part| hooks.as_ref().is_some_and(|hooks| hooks.gesture_lock(part));
         (t.turn_locked, t.fit_locked) = (locked(crate::hooks::GESTURE_TURN), locked(crate::hooks::GESTURE_FIT));
-        // the guide editor: a touch takes a handle, more fingers move the view
-        if t.guide_editing {
+        // the guide editor (and puppet mode): a touch takes a handle, more fingers move the view
+        if t.guide_editing || t.puppet {
             if t.down.len() == 1 {
                 self.first_down(&mut t, kind, first, &samples, &mut out);
             } else {
@@ -1759,6 +1772,16 @@ impl CanvasSession {
             Mode::Pour if id == t.stroke_pointer => {
                 if let Some(threshold) = Self::pour_slide(&mut t, at, last.time_ms) {
                     out.push(TouchCommand::FillThreshold { threshold });
+                }
+            }
+            Mode::Puppet if id == t.stroke_pointer => {
+                if !t.guide_moved && dist(at, t.down_at) > GUIDE_SLOP * t.scale {
+                    t.guide_moved = true;
+                }
+                if t.guide_moved {
+                    drop(t);
+                    self.puppet_move(at);
+                    out.push(TouchCommand::PuppetChanged);
                 }
             }
             Mode::Guide if id == t.stroke_pointer => {
@@ -2070,6 +2093,13 @@ impl CanvasSession {
             t.guide_moved = false;
             t.guide_grab = self.guide_grab(at.0, at.1, t.handle_scale);
             out.push(TouchCommand::GuideTouched);
+            return;
+        }
+        if t.puppet {
+            t.stroke_pointer = id;
+            t.mode = Mode::Puppet;
+            t.guide_moved = false;
+            self.puppet_down(at);
             return;
         }
         // the modify button was tapped (or the pen is squeezed for the eyedropper, and touches):
@@ -2408,6 +2438,7 @@ impl CanvasSession {
                 | Mode::Picture
                 | Mode::Held
                 | Mode::Guide
+                | Mode::Puppet
         ) {
             t.gesture_scale = 1.0;
             t.pinch.clear();
@@ -2715,6 +2746,13 @@ impl CanvasSession {
                 }
             }
             Mode::Guide => t.guide_grab = None,
+            Mode::Puppet => {
+                let at = last_of(&samples).map_or(t.down_at, |s| (s.x, s.y));
+                let tapped = !cancelled && !t.guide_moved && now - t.tap_start <= TAP_MS;
+                drop(t);
+                self.puppet_up(at, tapped, cancelled);
+                out.push(TouchCommand::PuppetChanged);
+            }
             // a tap on a handle rather than a drag of it: a curve's anchor steps to its next state
             Mode::Shape(i) => {
                 let tapped = !t.shape_dragged && now - t.tap_start <= TAP_MS && !cancelled;
