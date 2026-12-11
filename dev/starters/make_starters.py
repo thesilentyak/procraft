@@ -185,8 +185,8 @@ def rd_flow():
 
 def pixel_edit():
     """Pixel art edit: MiniMax H3 edits the canvas (or its selection's part), blown up with hard
-    edges to about 2048 pixels across first, and SpriteFusion's Pixel Snapper (its node pack in
-    custom_nodes) puts the result back on the canvas's own pixel grid with a limited palette, the
+    edges to about 1024 pixels across (multiples of 32) on its named backdrop colour, and
+    SpriteFusion's Pixel Snapper puts the result back on the canvas's own pixel grid with the
     plain background round the sprite taken out."""
     unet = "minimax_h3_image_pruned_int8_convrot.safetensors"
     te = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
@@ -197,6 +197,7 @@ def pixel_edit():
         nodes.append(dict(id=nid, cls=cls, widgets=widgets, links=links, outputs=outputs,
                           widget_links=set(widget_links), api=api_widgets or {}, title=title, pos=pos))
 
+    maths = [("FLOAT", "FLOAT"), ("INT", "INT"), ("BOOL", "BOOLEAN")]
     node(1, "ETN_KritaCanvas", [], {}, [("image", "IMAGE"), ("width", "INT"), ("height", "INT"), ("seed", "INT"), ("mask", "MASK")],
          title="Canvas (from the app)", pos=(0, 600))
     node(2, "ETN_Parameter", ["Prompt", "prompt (positive)", "", -1e10, 1e10], {}, [("value", "*")],
@@ -208,25 +209,37 @@ def pixel_edit():
     node(4, "ETN_Parameter", ["Transparent background", "toggle", "true", -1e10, 1e10], {}, [("value", "*")],
          api_widgets={"name": "Transparent background", "type": "toggle", "default": "true", "min": -1e10, "max": 1e10},
          title="Transparent background (from the app)", pos=(1900, 900))
+    node(25, "ETN_Parameter", ["Backdrop", "text", "white", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Backdrop", "type": "text", "default": "white", "min": -1e10, "max": 1e10},
+         title="Backdrop: the colour the app lays the sprite on, named (from the app)", pos=(0, 960))
     node(5, "ETN_KritaSelection", ["automatic", 16], {}, [("mask", "MASK"), ("active", "BOOLEAN"), ("offset x", "INT"), ("offset y", "INT")],
          api_widgets={"context": "automatic", "padding": 16}, title="Selection (from the app)", pos=(0, 800))
-    node(6, "ComfyMathExpression", ["max(1, floor(2048 / max(a, b)))"], {"values.a": (1, 1), "values.b": (1, 2)},
-         [("FLOAT", "FLOAT"), ("INT", "INT"), ("BOOL", "BOOLEAN")],
-         api_widgets={"expression": "max(1, floor(2048 / max(a, b)))"}, title="How much to blow it up", pos=(340, 600))
-    node(7, "ImageScaleBy", ["nearest-exact", 1.0], {"image": (1, 0), "scale_by": (6, 0)}, [("IMAGE", "IMAGE")],
-         widget_links=["scale_by"], api_widgets={"upscale_method": "nearest-exact"}, title="Hard-edged, big enough for MiniMax",
-         pos=(700, 600))
+    node(6, "ComfyMathExpression", ["max(1, floor(1024 / max(a, b)))"], {"values.a": (1, 1), "values.b": (1, 2)}, maths,
+         api_widgets={"expression": "max(1, floor(1024 / max(a, b)))"}, title="How much to blow it up", pos=(340, 600))
+    node(23, "ComfyMathExpression", ["ceil(a * b / 32) * 32"], {"values.a": (1, 1), "values.b": (6, 1)}, maths,
+         api_widgets={"expression": "ceil(a * b / 32) * 32"}, title="Edit width", pos=(340, 760))
+    node(24, "ComfyMathExpression", ["ceil(a * b / 32) * 32"], {"values.a": (1, 2), "values.b": (6, 1)}, maths,
+         api_widgets={"expression": "ceil(a * b / 32) * 32"}, title="Edit height", pos=(340, 920))
+    node(7, "ImageScale", ["nearest-exact", 1024, 1024, "disabled"],
+         {"image": (1, 0), "width": (23, 1), "height": (24, 1)}, [("IMAGE", "IMAGE")],
+         widget_links=["width", "height"], api_widgets={"upscale_method": "nearest-exact", "crop": "disabled"},
+         title="Hard-edged at 1024 for MiniMax", pos=(700, 600))
     node(8, "UNETLoader", [unet, "default"], {}, [("MODEL", "MODEL")],
          api_widgets={"unet_name": unet, "weight_dtype": "default"}, pos=(0, 0))
     node(9, "CLIPLoader", [te, "minimax", "default"], {}, [("CLIP", "CLIP")],
          api_widgets={"clip_name": te, "type": "minimax", "device": "default"}, pos=(0, 140))
     node(10, "VAELoader", [vae], {}, [("VAE", "VAE")], api_widgets={"vae_name": vae}, pos=(0, 300))
-    prefix = "Edit <Picture 1>, keeping it pixel art on a plain background: "
-    node(11, "StringConcatenate", [prefix, "", ""], {"string_b": (2, 0)}, [("STRING", "STRING")],
-         widget_links=["string_b"], api_widgets={"string_a": prefix, "delimiter": ""}, pos=(340, 420))
-    node(12, "MiniMaxH3ImageConditioning", ["", 0, 0], {"clip": (9, 0), "vae": (10, 0), "prompt": (11, 0), "images.image_1": (7, 0)},
-         [("positive", "CONDITIONING"), ("LATENT", "LATENT")], widget_links=["prompt"],
-         api_widgets={"width": 0, "height": 0}, pos=(1050, 140))
+    prefix = "Edit <Picture 1>, keeping it crisp 2D pixel art with dark outlines and flat colours on a plain solid "
+    node(26, "StringConcatenate", [prefix, "", ""], {"string_b": (25, 0)}, [("STRING", "STRING")],
+         widget_links=["string_b"], api_widgets={"string_a": prefix, "delimiter": ""}, pos=(340, 260))
+    node(27, "StringConcatenate", ["", " background: ", ""], {"string_a": (26, 0)}, [("STRING", "STRING")],
+         widget_links=["string_a"], api_widgets={"string_b": " background: ", "delimiter": ""}, pos=(680, 260))
+    node(11, "StringConcatenate", ["", "", ""], {"string_a": (27, 0), "string_b": (2, 0)}, [("STRING", "STRING")],
+         widget_links=["string_a", "string_b"], api_widgets={"delimiter": ""}, title="The whole prompt", pos=(680, 420))
+    node(12, "MiniMaxH3ImageConditioning", ["", 1024, 1024],
+         {"clip": (9, 0), "vae": (10, 0), "prompt": (11, 0), "width": (23, 1), "height": (24, 1), "images.image_1": (7, 0)},
+         [("positive", "CONDITIONING"), ("LATENT", "LATENT")], widget_links=["prompt", "width", "height"],
+         pos=(1050, 140))
     node(13, "ConditioningZeroOut", [], {"conditioning": (12, 0)}, [("CONDITIONING", "CONDITIONING")], pos=(1400, 300))
     node(14, "KSampler", [0, "fixed", 6, 1, "euler", "simple", 1],
          {"model": (8, 0), "positive": (12, 0), "negative": (13, 0), "latent_image": (12, 1), "seed": (1, 3)},
@@ -235,16 +248,15 @@ def pixel_edit():
     node(15, "VAEDecode", [], {"samples": (14, 0), "vae": (10, 0)}, [("IMAGE", "IMAGE")], pos=(2000, 140))
     node(16, "GetImageSize", [], {"image": (15, 0)}, [("width", "INT"), ("height", "INT"), ("batch_size", "INT")],
          pos=(2000, 300))
-    node(17, "ComfyMathExpression", ["a / b"], {"values.a": (16, 0), "values.b": (1, 1)},
-         [("FLOAT", "FLOAT"), ("INT", "INT"), ("BOOL", "BOOLEAN")], api_widgets={"expression": "a / b"},
-         title="The size of one canvas pixel in it", pos=(2300, 300))
+    node(17, "ComfyMathExpression", ["a / b"], {"values.a": (16, 0), "values.b": (1, 1)}, maths,
+         api_widgets={"expression": "a / b"}, title="The size of one canvas pixel in it", pos=(2300, 300))
     node(18, "SpriteFusionPixelSnapper",
-         [24, 0.0, "exact_size", 1, 64, 64, "connected_chroma_key", "auto", 32, "majority", "", "uniform"],
+         [48, 0.0, "exact_size", 1, 64, 64, "connected_chroma_key", "auto", 36, "majority", "", "uniform"],
          {"image": (15, 0), "pixel_size": (17, 0), "exact_width": (1, 1), "exact_height": (1, 2), "custom_palette": (3, 0)},
          [("image", "IMAGE"), ("grid_width", "INT"), ("grid_height", "INT"), ("mask", "MASK"), ("key_color_used", "STRING")],
          widget_links=["pixel_size", "exact_width", "exact_height", "custom_palette"],
-         api_widgets={"colors": 24, "output_mode": "exact_size", "output_scale": 1, "transparency": "connected_chroma_key",
-                      "key_color": "auto", "key_tolerance": 32, "cell_method": "majority", "grid_mode": "uniform"},
+         api_widgets={"colors": 48, "output_mode": "exact_size", "output_scale": 1, "transparency": "connected_chroma_key",
+                      "key_color": "auto", "key_tolerance": 36, "cell_method": "majority", "grid_mode": "uniform"},
          title="Back onto the canvas's pixels", pos=(2600, 140))
     node(19, "SolidMask", [0.0, 512, 512], {"width": (1, 1), "height": (1, 2)}, [("MASK", "MASK")],
          widget_links=["width", "height"], api_widgets={"value": 0.0}, title="Nothing transparent", pos=(2600, 600))
@@ -254,6 +266,307 @@ def pixel_edit():
     node(22, "ETN_KritaOutput", [0, 0, "Pixel edit", "default", False], {"images": (21, 0)}, [],
          api_widgets={"x": 0, "y": 0, "name": "Pixel edit", "batch_mode": "default", "resize_canvas": False},
          title="Back to the app", pos=(3550, 140))
+    return nodes
+
+
+def pixel_pose_minimax():
+    """Pixel art pose (MiniMax): two-image pose transfer with MiniMax H3 at 1024x1024. Picks a
+    Character layer (<Picture 1>) and a Pose reference layer (<Picture 2>, such as a quick stick
+    figure or another sprite), blows both up with hard edges to multiples of 32 around 1024px on
+    the app's auto-chosen Backdrop colour, and snaps the result back onto the canvas's pixel grid
+    with transparent background. Character comes before Pose alphabetically so the app locks the
+    output scale to Character and defaults Palette to Auto."""
+    unet = "minimax_h3_image_pruned_int8_convrot.safetensors"
+    te = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+    vae = "minimax_h3_image_vae_fp16.safetensors"
+    nodes = []
+
+    def node(nid, cls, widgets, links, outputs, widget_links=(), api_widgets=None, title=None, pos=(0, 0)):
+        nodes.append(dict(id=nid, cls=cls, widgets=widgets, links=links, outputs=outputs,
+                          widget_links=set(widget_links), api=api_widgets or {}, title=title, pos=pos))
+
+    maths = [("FLOAT", "FLOAT"), ("INT", "INT"), ("BOOL", "BOOLEAN")]
+    node(1, "ETN_KritaCanvas", [], {}, [("image", "IMAGE"), ("width", "INT"), ("height", "INT"), ("seed", "INT"), ("mask", "MASK")],
+         title="Canvas size & seed (from the app)", pos=(0, 600))
+    node(2, "ETN_Parameter", ["Prompt", "prompt (positive)", "", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Prompt", "type": "prompt (positive)", "default": "", "min": -1e10, "max": 1e10},
+         title="Prompt: who & what they are doing (from the app)", pos=(0, 380))
+    node(3, "ETN_Parameter", ["Palette", "text", "", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Palette", "type": "text", "default": "", "min": -1e10, "max": 1e10},
+         title="Palette: hex colours, or empty (from the app)", pos=(1900, 740))
+    node(4, "ETN_Parameter", ["Backdrop", "text", "white", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Backdrop", "type": "text", "default": "white", "min": -1e10, "max": 1e10},
+         title="Backdrop: the colour the app lays the sprite on, named (from the app)", pos=(0, 960))
+    node(5, "ETN_KritaImageLayer", ["Character"], {}, [("image", "IMAGE"), ("mask", "MASK")],
+         api_widgets={"name": "Character"}, title="Character: your sprite (from the app)", pos=(0, 760))
+    node(6, "ETN_KritaImageLayer", ["Pose"], {}, [("image", "IMAGE"), ("mask", "MASK")],
+         api_widgets={"name": "Pose"}, title="Pose: stick figure or reference sprite (from the app)", pos=(0, 860))
+
+    node(7, "ComfyMathExpression", ["max(1, floor(1024 / max(a, b)))"], {"values.a": (1, 1), "values.b": (1, 2)}, maths,
+         api_widgets={"expression": "max(1, floor(1024 / max(a, b)))"}, title="How much to blow it up", pos=(340, 600))
+    node(8, "ComfyMathExpression", ["ceil(a * b / 32) * 32"], {"values.a": (1, 1), "values.b": (7, 1)}, maths,
+         api_widgets={"expression": "ceil(a * b / 32) * 32"}, title="Edit width", pos=(340, 760))
+    node(9, "ComfyMathExpression", ["ceil(a * b / 32) * 32"], {"values.a": (1, 2), "values.b": (7, 1)}, maths,
+         api_widgets={"expression": "ceil(a * b / 32) * 32"}, title="Edit height", pos=(340, 920))
+
+    node(10, "ImageScale", ["nearest-exact", 1024, 1024, "disabled"],
+         {"image": (5, 0), "width": (8, 1), "height": (9, 1)}, [("IMAGE", "IMAGE")],
+         widget_links=["width", "height"], api_widgets={"upscale_method": "nearest-exact", "crop": "disabled"},
+         title="Character at 1024 (<Picture 1>)", pos=(700, 600))
+    node(11, "ImageScale", ["nearest-exact", 1024, 1024, "disabled"],
+         {"image": (6, 0), "width": (8, 1), "height": (9, 1)}, [("IMAGE", "IMAGE")],
+         widget_links=["width", "height"], api_widgets={"upscale_method": "nearest-exact", "crop": "disabled"},
+         title="Pose reference at 1024 (<Picture 2>)", pos=(700, 760))
+
+    node(12, "UNETLoader", [unet, "default"], {}, [("MODEL", "MODEL")],
+         api_widgets={"unet_name": unet, "weight_dtype": "default"}, pos=(0, 0))
+    node(13, "CLIPLoader", [te, "minimax", "default"], {}, [("CLIP", "CLIP")],
+         api_widgets={"clip_name": te, "type": "minimax", "device": "default"}, pos=(0, 140))
+    node(14, "VAELoader", [vae], {}, [("VAE", "VAE")], api_widgets={"vae_name": vae}, pos=(0, 260))
+
+    prefix = "Keep it crisp 2D pixel art with dark outlines and flat colours on a plain solid "
+    middle = (
+        " background. Draw the character from <Picture 1> in the exact body pose of <Picture 2>, "
+        "replacing the reference figure in <Picture 2> completely (single character only): "
+    )
+    node(15, "StringConcatenate", [prefix, "", ""], {"string_b": (4, 0)}, [("STRING", "STRING")],
+         widget_links=["string_b"], api_widgets={"string_a": prefix, "delimiter": ""}, pos=(340, 220))
+    node(16, "StringConcatenate", ["", middle, ""], {"string_a": (15, 0)}, [("STRING", "STRING")],
+         widget_links=["string_a"], api_widgets={"string_b": middle, "delimiter": ""}, pos=(680, 220))
+    node(17, "StringConcatenate", ["", "", ""], {"string_a": (16, 0), "string_b": (2, 0)}, [("STRING", "STRING")],
+         widget_links=["string_a", "string_b"], api_widgets={"delimiter": ""}, title="The whole prompt", pos=(680, 380))
+
+    node(18, "MiniMaxH3ImageConditioning", ["", 1024, 1024],
+         {"clip": (13, 0), "vae": (14, 0), "prompt": (17, 0), "width": (8, 1), "height": (9, 1),
+          "images.image_1": (10, 0), "images.image_2": (11, 0)},
+         [("positive", "CONDITIONING"), ("LATENT", "LATENT")], widget_links=["prompt", "width", "height"],
+         pos=(1050, 140))
+    node(19, "ConditioningZeroOut", [], {"conditioning": (18, 0)}, [("CONDITIONING", "CONDITIONING")], pos=(1400, 300))
+    node(20, "KSampler", [0, "fixed", 6, 1, "euler", "simple", 1],
+         {"model": (12, 0), "positive": (18, 0), "negative": (19, 0), "latent_image": (18, 1), "seed": (1, 3)},
+         [("LATENT", "LATENT")], widget_links=["seed"],
+         api_widgets={"steps": 6, "cfg": 1, "sampler_name": "euler", "scheduler": "simple", "denoise": 1}, pos=(1650, 140))
+    node(21, "VAEDecode", [], {"samples": (20, 0), "vae": (14, 0)}, [("IMAGE", "IMAGE")], pos=(2000, 140))
+    node(22, "GetImageSize", [], {"image": (21, 0)}, [("width", "INT"), ("height", "INT"), ("batch_size", "INT")],
+         pos=(2000, 300))
+    node(23, "ComfyMathExpression", ["a / b"], {"values.a": (22, 0), "values.b": (1, 1)}, maths,
+         api_widgets={"expression": "a / b"}, title="The size of one canvas pixel in it", pos=(2300, 300))
+    node(24, "SpriteFusionPixelSnapper",
+         [48, 0.0, "exact_size", 1, 64, 64, "connected_chroma_key", "auto", 36, "majority", "", "uniform"],
+         {"image": (21, 0), "pixel_size": (23, 0), "exact_width": (1, 1), "exact_height": (1, 2), "custom_palette": (3, 0)},
+         [("image", "IMAGE"), ("grid_width", "INT"), ("grid_height", "INT"), ("mask", "MASK"), ("key_color_used", "STRING")],
+         widget_links=["pixel_size", "exact_width", "exact_height", "custom_palette"],
+         api_widgets={"colors": 48, "output_mode": "exact_size", "output_scale": 1, "transparency": "connected_chroma_key",
+                      "key_color": "auto", "key_tolerance": 36, "cell_method": "majority", "grid_mode": "uniform"},
+         title="Back onto the canvas's pixels", pos=(2600, 140))
+    node(25, "JoinImageWithAlpha", [], {"image": (24, 0), "alpha": (24, 3)}, [("IMAGE", "IMAGE")],
+         title="Transparent round it", pos=(2950, 140))
+    node(26, "ETN_KritaOutput", [0, 0, "", "default", False], {"images": (25, 0)}, [],
+         api_widgets={"x": 0, "y": 0, "name": "", "batch_mode": "default", "resize_canvas": False},
+         title="Back to the app", pos=(3250, 140))
+    return nodes
+
+
+def pixel_edit_ideogram46():
+    """Pixel art edit (Ideogram 4.6): edits the canvas (or its masked selection) at ~1536px
+    (multiples of 32, matching Flux 2's 16x VAE cleanly for 128px sprites) with 12-step Ideogram
+    4.6, optional Ideogram46Snapback to lock untouched pixels, optional Magic Prompt LoRA (off by
+    default so it never invents floors/scenes), auto Backdrop naming, and SpriteFusion Pixel
+    Snapper back onto the canvas's pixel grid."""
+    unet = "ideogram_4.6_int8_convrot.safetensors"
+    te = "qwen3vl_8b_int8_convrot.safetensors"
+    vae = "flux2-vae.safetensors"
+    mp_lora = "qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors"
+    nodes = []
+
+    def node(nid, cls, widgets, links, outputs, widget_links=(), api_widgets=None, title=None, pos=(0, 0)):
+        nodes.append(dict(id=nid, cls=cls, widgets=widgets, links=links, outputs=outputs,
+                          widget_links=set(widget_links), api=api_widgets or {}, title=title, pos=pos))
+
+    maths = [("FLOAT", "FLOAT"), ("INT", "INT"), ("BOOL", "BOOLEAN")]
+    node(1, "ETN_KritaCanvas", [], {}, [("image", "IMAGE"), ("width", "INT"), ("height", "INT"), ("seed", "INT"), ("mask", "MASK")],
+         title="Canvas (from the app)", pos=(0, 620))
+    node(2, "ETN_Parameter", ["Prompt", "prompt (positive)", "", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Prompt", "type": "prompt (positive)", "default": "", "min": -1e10, "max": 1e10},
+         title="Prompt (from the app)", pos=(0, 420))
+    node(3, "ETN_Parameter", ["Palette", "text", "", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Palette", "type": "text", "default": "", "min": -1e10, "max": 1e10},
+         title="Palette: hex colours, or empty (from the app)", pos=(2300, 740))
+    node(4, "ETN_Parameter", ["Transparent background", "toggle", "true", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Transparent background", "type": "toggle", "default": "true", "min": -1e10, "max": 1e10},
+         title="Transparent background (from the app)", pos=(2300, 900))
+    node(5, "ETN_Parameter", ["Backdrop", "text", "white", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Backdrop", "type": "text", "default": "white", "min": -1e10, "max": 1e10},
+         title="Backdrop: the colour the app lays the sprite on, named (from the app)", pos=(0, 980))
+    node(6, "ETN_Parameter", ["Magic prompt", "toggle", "false", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Magic prompt", "type": "toggle", "default": "false", "min": -1e10, "max": 1e10},
+         title="Magic prompt: let Qwen rewrite the prompt (from the app)", pos=(0, 1120))
+    node(7, "ETN_Parameter", ["Keep untouched pixels", "toggle", "true", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Keep untouched pixels", "type": "toggle", "default": "true", "min": -1e10, "max": 1e10},
+         title="Keep untouched pixels: Snapback restores unchanged areas (from the app)", pos=(2000, 740))
+    node(8, "ETN_KritaSelection", ["automatic", 16], {}, [("mask", "MASK"), ("active", "BOOLEAN"), ("offset x", "INT"), ("offset y", "INT")],
+         api_widgets={"context": "automatic", "padding": 16}, title="Selection / mask (from the app)", pos=(0, 800))
+
+    node(9, "ComfyMathExpression", ["max(1, floor(1536 / max(a, b)))"], {"values.a": (1, 1), "values.b": (1, 2)}, maths,
+         api_widgets={"expression": "max(1, floor(1536 / max(a, b)))"}, title="How much to blow it up", pos=(340, 620))
+    node(10, "ComfyMathExpression", ["ceil(a * b / 32) * 32"], {"values.a": (1, 1), "values.b": (9, 1)}, maths,
+         api_widgets={"expression": "ceil(a * b / 32) * 32"}, title="Edit width", pos=(340, 780))
+    node(11, "ComfyMathExpression", ["ceil(a * b / 32) * 32"], {"values.a": (1, 2), "values.b": (9, 1)}, maths,
+         api_widgets={"expression": "ceil(a * b / 32) * 32"}, title="Edit height", pos=(340, 940))
+    node(12, "ImageScale", ["nearest-exact", 1536, 1536, "disabled"],
+         {"image": (1, 0), "width": (10, 1), "height": (11, 1)}, [("IMAGE", "IMAGE")],
+         widget_links=["width", "height"], api_widgets={"upscale_method": "nearest-exact", "crop": "disabled"},
+         title="Hard-edged at ~1536 for Ideogram 4.6", pos=(700, 620))
+
+    node(13, "UNETLoader", [unet, "default"], {}, [("MODEL", "MODEL")],
+         api_widgets={"unet_name": unet, "weight_dtype": "default"}, pos=(0, 0))
+    node(14, "CLIPLoader", [te, "ideogram4", "default"], {}, [("CLIP", "CLIP")],
+         api_widgets={"clip_name": te, "type": "ideogram4", "device": "default"}, pos=(0, 140))
+    node(15, "VAELoader", [vae], {}, [("VAE", "VAE")], api_widgets={"vae_name": vae}, pos=(0, 280))
+    node(16, "LoraLoader", [mp_lora, 0, 1], {"model": (13, 0), "clip": (14, 0)}, [("MODEL", "MODEL"), ("CLIP", "CLIP")],
+         api_widgets={"lora_name": mp_lora, "strength_model": 0, "strength_clip": 1},
+         title="Magic prompt LoRA (text encoder only)", pos=(340, 0))
+
+    prefix = "Edit this 2D pixel art sprite, keeping crisp pixel art with dark outlines and flat colours on a plain solid "
+    node(17, "StringConcatenate", [prefix, "", ""], {"string_b": (5, 0)}, [("STRING", "STRING")],
+         widget_links=["string_b"], api_widgets={"string_a": prefix, "delimiter": ""}, pos=(340, 220))
+    node(18, "StringConcatenate", ["", " background: ", ""], {"string_a": (17, 0)}, [("STRING", "STRING")],
+         widget_links=["string_a"], api_widgets={"string_b": " background: ", "delimiter": ""}, pos=(680, 220))
+    node(19, "StringConcatenate", ["", "", ""], {"string_a": (18, 0), "string_b": (2, 0)}, [("STRING", "STRING")],
+         widget_links=["string_a", "string_b"], api_widgets={"delimiter": ""}, title="The whole prompt", pos=(680, 380))
+
+    node(20, "Ideogram46MagicPrompt", ["", 0, "fixed", 2048, 0.7, 20, 0.8],
+         {"clip": (16, 1), "prompt": (19, 0), "seed": (1, 3), "width": (10, 1), "height": (11, 1), "images.image1": (12, 0)},
+         [("caption", "STRING")], widget_links=["prompt", "seed", "width", "height"],
+         api_widgets={"max_length": 2048, "temperature": 0.7, "top_k": 20, "top_p": 0.8}, pos=(1040, 380))
+    node(21, "ComfySwitchNode", [False], {"switch": (6, 0), "on_false": (19, 0), "on_true": (20, 0)}, [("output", "STRING")],
+         widget_links=["switch"], title="Use Magic prompt when toggled on", pos=(1360, 300))
+    node(22, "CLIPTextEncode", [""], {"clip": (14, 0), "text": (21, 0)}, [("CONDITIONING", "CONDITIONING")],
+         widget_links=["text"], title="CLIP Text Encode (no LoRA)", pos=(1360, 120))
+    node(23, "ReferenceMultiLatent", ["keep resolution"],
+         {"positive": (22, 0), "vae": (15, 0), "images.image0": (12, 0)},
+         [("positive", "CONDITIONING"), ("negative", "CONDITIONING"), ("empty_latent", "LATENT")],
+         api_widgets={"resolution": "keep resolution"}, pos=(1680, 120))
+
+    node(24, "KSamplerSelect", ["euler"], {}, [("SAMPLER", "SAMPLER")], api_widgets={"sampler_name": "euler"}, pos=(1360, 560))
+    node(25, "RandomNoise", [0, "fixed"], {"noise_seed": (1, 3)}, [("NOISE", "NOISE")],
+         widget_links=["noise_seed"], pos=(1360, 680))
+    node(26, "Ideogram4Scheduler", [12, 1536, 1536, 1.25, 2.25, 0.25], {"width": (10, 1), "height": (11, 1)}, [("SIGMAS", "SIGMAS")],
+         widget_links=["width", "height"], api_widgets={"steps": 12, "mu": 1.25, "std": 2.25, "alpha": 0.25}, pos=(1360, 800))
+    node(27, "BasicGuider", [], {"model": (13, 0), "conditioning": (23, 0)}, [("GUIDER", "GUIDER")], pos=(1980, 120))
+    node(28, "SamplerCustomAdvanced", [],
+         {"noise": (25, 0), "guider": (27, 0), "sampler": (24, 0), "sigmas": (26, 0), "latent_image": (23, 2)},
+         [("output", "LATENT"), ("denoised_output", "LATENT")], pos=(2240, 120))
+    node(29, "VAEDecode", [], {"samples": (28, 0), "vae": (15, 0)}, [("IMAGE", "IMAGE")], pos=(2520, 120))
+
+    node(30, "Ideogram46Snapback", [15.0, 4.0, 16.0, True], {"image": (29, 0), "reference": (12, 0)}, [("IMAGE", "IMAGE")],
+         api_widgets={"change_threshold": 15.0, "blur": 4.0, "feather": 16.0, "shade_match": True},
+         title="Restore untouched pixels", pos=(2520, 300))
+    node(31, "ComfySwitchNode", [True], {"switch": (7, 0), "on_true": (30, 0), "on_false": (29, 0)}, [("output", "IMAGE")],
+         widget_links=["switch"], title="Keep untouched pixels?", pos=(2820, 180))
+
+    node(32, "GetImageSize", [], {"image": (31, 0)}, [("width", "INT"), ("height", "INT"), ("batch_size", "INT")], pos=(2820, 360))
+    node(33, "ComfyMathExpression", ["a / b"], {"values.a": (32, 0), "values.b": (1, 1)}, maths,
+         api_widgets={"expression": "a / b"}, title="The size of one canvas pixel in it", pos=(3120, 360))
+    node(34, "SpriteFusionPixelSnapper",
+         [48, 0.0, "exact_size", 1, 64, 64, "connected_chroma_key", "auto", 36, "majority", "", "uniform"],
+         {"image": (31, 0), "pixel_size": (33, 0), "exact_width": (1, 1), "exact_height": (1, 2), "custom_palette": (3, 0)},
+         [("image", "IMAGE"), ("grid_width", "INT"), ("grid_height", "INT"), ("mask", "MASK"), ("key_color_used", "STRING")],
+         widget_links=["pixel_size", "exact_width", "exact_height", "custom_palette"],
+         api_widgets={"colors": 48, "output_mode": "exact_size", "output_scale": 1, "transparency": "connected_chroma_key",
+                      "key_color": "auto", "key_tolerance": 36, "cell_method": "majority", "grid_mode": "uniform"},
+         title="Back onto the canvas's pixels", pos=(3420, 180))
+    node(35, "SolidMask", [0.0, 512, 512], {"width": (1, 1), "height": (1, 2)}, [("MASK", "MASK")],
+         widget_links=["width", "height"], api_widgets={"value": 0.0}, title="Nothing transparent", pos=(3420, 540))
+    node(36, "ComfySwitchNode", [True], {"switch": (4, 0), "on_true": (34, 3), "on_false": (35, 0)}, [("output", "MASK")],
+         widget_links=["switch"], pos=(3740, 380))
+    node(37, "JoinImageWithAlpha", [], {"image": (34, 0), "alpha": (36, 0)}, [("IMAGE", "IMAGE")], pos=(4020, 180))
+    node(38, "ETN_KritaOutput", [0, 0, "Pixel edit (Ideogram)", "default", False], {"images": (37, 0)}, [],
+         api_widgets={"x": 0, "y": 0, "name": "Pixel edit (Ideogram)", "batch_mode": "default", "resize_canvas": False},
+         title="Back to the app", pos=(4320, 180))
+    return nodes
+
+
+def ideogram46_edit():
+    """Ideogram 4.6 edit: standard (non-pixel-art) image editing of the canvas or painted mask
+    selection. Scales to ~1.5 MP (multiples of 32) for fast, crisp 12-step editing on 16 GB VRAM,
+    with optional Ideogram46Snapback (default on) and Magic Prompt LoRA (default off), then scales
+    cleanly back to the exact canvas/selection size."""
+    unet = "ideogram_4.6_int8_convrot.safetensors"
+    te = "qwen3vl_8b_int8_convrot.safetensors"
+    vae = "flux2-vae.safetensors"
+    mp_lora = "qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors"
+    nodes = []
+
+    def node(nid, cls, widgets, links, outputs, widget_links=(), api_widgets=None, title=None, pos=(0, 0)):
+        nodes.append(dict(id=nid, cls=cls, widgets=widgets, links=links, outputs=outputs,
+                          widget_links=set(widget_links), api=api_widgets or {}, title=title, pos=pos))
+
+    node(1, "ETN_KritaCanvas", [], {}, [("image", "IMAGE"), ("width", "INT"), ("height", "INT"), ("seed", "INT"), ("mask", "MASK")],
+         title="Canvas (from the app)", pos=(0, 620))
+    node(2, "ETN_Parameter", ["Prompt", "prompt (positive)", "", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Prompt", "type": "prompt (positive)", "default": "", "min": -1e10, "max": 1e10},
+         title="Prompt (from the app)", pos=(0, 420))
+    node(3, "ETN_Parameter", ["Magic prompt", "toggle", "false", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Magic prompt", "type": "toggle", "default": "false", "min": -1e10, "max": 1e10},
+         title="Magic prompt: let Qwen expand the edit prompt (from the app)", pos=(0, 960))
+    node(4, "ETN_Parameter", ["Keep untouched pixels", "toggle", "true", -1e10, 1e10], {}, [("value", "*")],
+         api_widgets={"name": "Keep untouched pixels", "type": "toggle", "default": "true", "min": -1e10, "max": 1e10},
+         title="Keep untouched pixels: Snapback restores unchanged areas (from the app)", pos=(2000, 680))
+    node(5, "ETN_KritaSelection", ["automatic", 64], {}, [("mask", "MASK"), ("active", "BOOLEAN"), ("offset x", "INT"), ("offset y", "INT")],
+         api_widgets={"context": "automatic", "padding": 64}, title="Selection / mask (from the app)", pos=(0, 780))
+
+    node(6, "ImageScaleToTotalPixels", ["lanczos", 1.5, 32], {"image": (1, 0)}, [("IMAGE", "IMAGE")],
+         api_widgets={"upscale_method": "lanczos", "megapixels": 1.5, "resolution_steps": 32},
+         title="Fit to ~1.5 MP (multiples of 32)", pos=(360, 620))
+    node(7, "GetImageSize", [], {"image": (6, 0)}, [("width", "INT"), ("height", "INT"), ("batch_size", "INT")],
+         pos=(700, 620))
+
+    node(8, "UNETLoader", [unet, "default"], {}, [("MODEL", "MODEL")],
+         api_widgets={"unet_name": unet, "weight_dtype": "default"}, pos=(0, 0))
+    node(9, "CLIPLoader", [te, "ideogram4", "default"], {}, [("CLIP", "CLIP")],
+         api_widgets={"clip_name": te, "type": "ideogram4", "device": "default"}, pos=(0, 140))
+    node(10, "VAELoader", [vae], {}, [("VAE", "VAE")], api_widgets={"vae_name": vae}, pos=(0, 280))
+    node(11, "LoraLoader", [mp_lora, 0, 1], {"model": (8, 0), "clip": (9, 0)}, [("MODEL", "MODEL"), ("CLIP", "CLIP")],
+         api_widgets={"lora_name": mp_lora, "strength_model": 0, "strength_clip": 1},
+         title="Magic prompt LoRA (text encoder only)", pos=(360, 0))
+
+    node(12, "Ideogram46MagicPrompt", ["", 0, "fixed", 2048, 0.7, 20, 0.8],
+         {"clip": (11, 1), "prompt": (2, 0), "seed": (1, 3), "width": (7, 0), "height": (7, 1), "images.image1": (6, 0)},
+         [("caption", "STRING")], widget_links=["prompt", "seed", "width", "height"],
+         api_widgets={"max_length": 2048, "temperature": 0.7, "top_k": 20, "top_p": 0.8}, pos=(700, 340))
+    node(13, "ComfySwitchNode", [False], {"switch": (3, 0), "on_false": (2, 0), "on_true": (12, 0)}, [("output", "STRING")],
+         widget_links=["switch"], title="Use Magic prompt when toggled on", pos=(1060, 280))
+    node(14, "CLIPTextEncode", [""], {"clip": (9, 0), "text": (13, 0)}, [("CONDITIONING", "CONDITIONING")],
+         widget_links=["text"], title="CLIP Text Encode (no LoRA)", pos=(1060, 120))
+    node(15, "ReferenceMultiLatent", ["keep resolution"],
+         {"positive": (14, 0), "vae": (10, 0), "images.image0": (6, 0)},
+         [("positive", "CONDITIONING"), ("negative", "CONDITIONING"), ("empty_latent", "LATENT")],
+         api_widgets={"resolution": "keep resolution"}, pos=(1380, 120))
+
+    node(16, "KSamplerSelect", ["euler"], {}, [("SAMPLER", "SAMPLER")], api_widgets={"sampler_name": "euler"}, pos=(1060, 520))
+    node(17, "RandomNoise", [0, "fixed"], {"noise_seed": (1, 3)}, [("NOISE", "NOISE")],
+         widget_links=["noise_seed"], pos=(1060, 640))
+    node(18, "Ideogram4Scheduler", [12, 1024, 1024, 1.25, 2.25, 0.25], {"width": (7, 0), "height": (7, 1)}, [("SIGMAS", "SIGMAS")],
+         widget_links=["width", "height"], api_widgets={"steps": 12, "mu": 1.25, "std": 2.25, "alpha": 0.25}, pos=(1060, 760))
+    node(19, "BasicGuider", [], {"model": (8, 0), "conditioning": (15, 0)}, [("GUIDER", "GUIDER")], pos=(1680, 120))
+    node(20, "SamplerCustomAdvanced", [],
+         {"noise": (17, 0), "guider": (19, 0), "sampler": (16, 0), "sigmas": (18, 0), "latent_image": (15, 2)},
+         [("output", "LATENT"), ("denoised_output", "LATENT")], pos=(1940, 120))
+    node(21, "VAEDecode", [], {"samples": (20, 0), "vae": (10, 0)}, [("IMAGE", "IMAGE")], pos=(2220, 120))
+
+    node(22, "Ideogram46Snapback", [15.0, 8.0, 60.0, True], {"image": (21, 0), "reference": (6, 0)}, [("IMAGE", "IMAGE")],
+         api_widgets={"change_threshold": 15.0, "blur": 8.0, "feather": 60.0, "shade_match": True},
+         title="Restore untouched pixels", pos=(2220, 300))
+    node(23, "ComfySwitchNode", [True], {"switch": (4, 0), "on_true": (22, 0), "on_false": (21, 0)}, [("output", "IMAGE")],
+         widget_links=["switch"], title="Keep untouched pixels?", pos=(2520, 180))
+    node(24, "ImageScale", ["lanczos", 1024, 1024, "disabled"],
+         {"image": (23, 0), "width": (1, 1), "height": (1, 2)}, [("IMAGE", "IMAGE")],
+         widget_links=["width", "height"], api_widgets={"upscale_method": "lanczos", "crop": "disabled"},
+         title="Back to exact canvas / selection size", pos=(2820, 180))
+    node(25, "ETN_KritaOutput", [0, 0, "", "default", False], {"images": (24, 0)}, [],
+         api_widgets={"x": 0, "y": 0, "name": "", "batch_mode": "default", "resize_canvas": False},
+         title="Back to the app", pos=(3140, 180))
     return nodes
 
 
@@ -918,8 +1231,11 @@ if __name__ == "__main__":
         (starter(True), "ProCraft - Z-Image paint over"),
         (minimax(False), "ProCraft - MiniMax new picture"),
         (minimax(True), "ProCraft - MiniMax edit"),
+        (ideogram46_edit(), "ProCraft - Ideogram 4.6 edit"),
         (rd_flow(), "ProCraft - Pixel art (RD Flow 64)"),
         (pixel_edit(), "ProCraft - Pixel art edit (MiniMax)"),
+        (pixel_edit_ideogram46(), "ProCraft - Pixel art edit (Ideogram 4.6)"),
+        (pixel_pose_minimax(), "ProCraft - Pixel art pose (MiniMax)"),
         (pixel_animation(), "ProCraft - Pixel animation (MiniMax H3)"),
         (pixel_inbetween(), "ProCraft - Pixel in-between (MiniMax H3)"),
         (inbetween(), "ProCraft - In-between (MiniMax H3)"),

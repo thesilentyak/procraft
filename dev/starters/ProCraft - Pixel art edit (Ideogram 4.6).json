@@ -1,0 +1,2411 @@
+{
+  "id": "procraft-procraft---pixel-art-edit-(ideogram-4.6)",
+  "revision": 0,
+  "last_node_id": 99,
+  "last_link_id": 62,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "ETN_KritaCanvas",
+      "pos": [
+        0,
+        620
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            7
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "width",
+          "type": "INT",
+          "links": [
+            1,
+            3,
+            49,
+            52,
+            55
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": [
+            2,
+            5,
+            53,
+            56
+          ],
+          "slot_index": 2
+        },
+        {
+          "name": "seed",
+          "type": "INT",
+          "links": [
+            18,
+            30
+          ],
+          "slot_index": 3
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": [],
+          "slot_index": 4
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ETN_KritaCanvas"
+      },
+      "widgets_values": [],
+      "title": "Canvas (from the app)"
+    },
+    {
+      "id": 2,
+      "type": "ETN_Parameter",
+      "pos": [
+        0,
+        420
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "value",
+          "type": "*",
+          "links": [
+            15
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ETN_Parameter"
+      },
+      "widgets_values": [
+        "Prompt",
+        "prompt (positive)",
+        "",
+        -10000000000.0,
+        10000000000.0
+      ],
+      "title": "Prompt (from the app)"
+    },
+    {
+      "id": 3,
+      "type": "ETN_Parameter",
+      "pos": [
+        2300,
+        740
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "value",
+          "type": "*",
+          "links": [
+            54
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ETN_Parameter"
+      },
+      "widgets_values": [
+        "Palette",
+        "text",
+        "",
+        -10000000000.0,
+        10000000000.0
+      ],
+      "title": "Palette: hex colours, or empty (from the app)"
+    },
+    {
+      "id": 4,
+      "type": "ETN_Parameter",
+      "pos": [
+        2300,
+        900
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "value",
+          "type": "*",
+          "links": [
+            57
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ETN_Parameter"
+      },
+      "widgets_values": [
+        "Transparent background",
+        "toggle",
+        "true",
+        -10000000000.0,
+        10000000000.0
+      ],
+      "title": "Transparent background (from the app)"
+    },
+    {
+      "id": 5,
+      "type": "ETN_Parameter",
+      "pos": [
+        0,
+        980
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "value",
+          "type": "*",
+          "links": [
+            12
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ETN_Parameter"
+      },
+      "widgets_values": [
+        "Backdrop",
+        "text",
+        "white",
+        -10000000000.0,
+        10000000000.0
+      ],
+      "title": "Backdrop: the colour the app lays the sprite on, named (from the app)"
+    },
+    {
+      "id": 6,
+      "type": "ETN_Parameter",
+      "pos": [
+        0,
+        1120
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "value",
+          "type": "*",
+          "links": [
+            22
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ETN_Parameter"
+      },
+      "widgets_values": [
+        "Magic prompt",
+        "toggle",
+        "false",
+        -10000000000.0,
+        10000000000.0
+      ],
+      "title": "Magic prompt: let Qwen rewrite the prompt (from the app)"
+    },
+    {
+      "id": 7,
+      "type": "ETN_Parameter",
+      "pos": [
+        2000,
+        740
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "value",
+          "type": "*",
+          "links": [
+            44
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ETN_Parameter"
+      },
+      "widgets_values": [
+        "Keep untouched pixels",
+        "toggle",
+        "true",
+        -10000000000.0,
+        10000000000.0
+      ],
+      "title": "Keep untouched pixels: Snapback restores unchanged areas (from the app)"
+    },
+    {
+      "id": 8,
+      "type": "ETN_KritaSelection",
+      "pos": [
+        0,
+        800
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "active",
+          "type": "BOOLEAN",
+          "links": [],
+          "slot_index": 1
+        },
+        {
+          "name": "offset x",
+          "type": "INT",
+          "links": [],
+          "slot_index": 2
+        },
+        {
+          "name": "offset y",
+          "type": "INT",
+          "links": [],
+          "slot_index": 3
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ETN_KritaSelection"
+      },
+      "widgets_values": [
+        "automatic",
+        16
+      ],
+      "title": "Selection / mask (from the app)"
+    },
+    {
+      "id": 9,
+      "type": "ComfyMathExpression",
+      "pos": [
+        340,
+        620
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "values.a",
+          "type": "INT",
+          "link": 1
+        },
+        {
+          "name": "values.b",
+          "type": "INT",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            4,
+            6
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": [],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "widgets_values": [
+        "max(1, floor(1536 / max(a, b)))"
+      ],
+      "title": "How much to blow it up"
+    },
+    {
+      "id": 10,
+      "type": "ComfyMathExpression",
+      "pos": [
+        340,
+        780
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "values.a",
+          "type": "INT",
+          "link": 3
+        },
+        {
+          "name": "values.b",
+          "type": "INT",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            8,
+            19,
+            31
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": [],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "widgets_values": [
+        "ceil(a * b / 32) * 32"
+      ],
+      "title": "Edit width"
+    },
+    {
+      "id": 11,
+      "type": "ComfyMathExpression",
+      "pos": [
+        340,
+        940
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "values.a",
+          "type": "INT",
+          "link": 5
+        },
+        {
+          "name": "values.b",
+          "type": "INT",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            9,
+            20,
+            32
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": [],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "widgets_values": [
+        "ceil(a * b / 32) * 32"
+      ],
+      "title": "Edit height"
+    },
+    {
+      "id": 12,
+      "type": "ImageScale",
+      "pos": [
+        700,
+        620
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 7
+        },
+        {
+          "name": "width",
+          "type": "INT",
+          "link": 8,
+          "widget": {
+            "name": "width"
+          }
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "link": 9,
+          "widget": {
+            "name": "height"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            21,
+            29,
+            43
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ImageScale"
+      },
+      "widgets_values": [
+        "nearest-exact",
+        1536,
+        1536,
+        "disabled"
+      ],
+      "title": "Hard-edged at ~1536 for Ideogram 4.6"
+    },
+    {
+      "id": 13,
+      "type": "UNETLoader",
+      "pos": [
+        0,
+        0
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            10,
+            33
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "widgets_values": [
+        "ideogram_4.6_int8_convrot.safetensors",
+        "default"
+      ]
+    },
+    {
+      "id": 14,
+      "type": "CLIPLoader",
+      "pos": [
+        0,
+        140
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            11,
+            25
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "widgets_values": [
+        "qwen3vl_8b_int8_convrot.safetensors",
+        "ideogram4",
+        "default"
+      ]
+    },
+    {
+      "id": 15,
+      "type": "VAELoader",
+      "pos": [
+        0,
+        280
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            28,
+            41
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "flux2-vae.safetensors"
+      ]
+    },
+    {
+      "id": 16,
+      "type": "LoraLoader",
+      "pos": [
+        340,
+        0
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 10
+        },
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            16
+          ],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoraLoader"
+      },
+      "widgets_values": [
+        "qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors",
+        0,
+        1
+      ],
+      "title": "Magic prompt LoRA (text encoder only)"
+    },
+    {
+      "id": 17,
+      "type": "StringConcatenate",
+      "pos": [
+        340,
+        220
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "string_b",
+          "type": "STRING",
+          "link": 12,
+          "widget": {
+            "name": "string_b"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            13
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "StringConcatenate"
+      },
+      "widgets_values": [
+        "Edit this 2D pixel art sprite, keeping crisp pixel art with dark outlines and flat colours on a plain solid ",
+        "",
+        ""
+      ]
+    },
+    {
+      "id": 18,
+      "type": "StringConcatenate",
+      "pos": [
+        680,
+        220
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "string_a",
+          "type": "STRING",
+          "link": 13,
+          "widget": {
+            "name": "string_a"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            14
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "StringConcatenate"
+      },
+      "widgets_values": [
+        "",
+        " background: ",
+        ""
+      ]
+    },
+    {
+      "id": 19,
+      "type": "StringConcatenate",
+      "pos": [
+        680,
+        380
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "string_a",
+          "type": "STRING",
+          "link": 14,
+          "widget": {
+            "name": "string_a"
+          }
+        },
+        {
+          "name": "string_b",
+          "type": "STRING",
+          "link": 15,
+          "widget": {
+            "name": "string_b"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            17,
+            23
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "StringConcatenate"
+      },
+      "widgets_values": [
+        "",
+        "",
+        ""
+      ],
+      "title": "The whole prompt"
+    },
+    {
+      "id": 20,
+      "type": "Ideogram46MagicPrompt",
+      "pos": [
+        1040,
+        380
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 16
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "link": 17,
+          "widget": {
+            "name": "prompt"
+          }
+        },
+        {
+          "name": "seed",
+          "type": "INT",
+          "link": 18,
+          "widget": {
+            "name": "seed"
+          }
+        },
+        {
+          "name": "width",
+          "type": "INT",
+          "link": 19,
+          "widget": {
+            "name": "width"
+          }
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "link": 20,
+          "widget": {
+            "name": "height"
+          }
+        },
+        {
+          "name": "images.image1",
+          "type": "IMAGE",
+          "link": 21
+        }
+      ],
+      "outputs": [
+        {
+          "name": "caption",
+          "type": "STRING",
+          "links": [
+            24
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Ideogram46MagicPrompt"
+      },
+      "widgets_values": [
+        "",
+        0,
+        "fixed",
+        2048,
+        0.7,
+        20,
+        0.8
+      ]
+    },
+    {
+      "id": 21,
+      "type": "ComfySwitchNode",
+      "pos": [
+        1360,
+        300
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 20,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "switch",
+          "type": "BOOLEAN",
+          "link": 22,
+          "widget": {
+            "name": "switch"
+          }
+        },
+        {
+          "name": "on_false",
+          "type": "STRING",
+          "link": 23
+        },
+        {
+          "name": "on_true",
+          "type": "STRING",
+          "link": 24
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output",
+          "type": "STRING",
+          "links": [
+            26
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ComfySwitchNode"
+      },
+      "widgets_values": [
+        false
+      ],
+      "title": "Use Magic prompt when toggled on"
+    },
+    {
+      "id": 22,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1360,
+        120
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 25
+        },
+        {
+          "name": "text",
+          "type": "STRING",
+          "link": 26,
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            27
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ],
+      "title": "CLIP Text Encode (no LoRA)"
+    },
+    {
+      "id": 23,
+      "type": "ReferenceMultiLatent",
+      "pos": [
+        1680,
+        120
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 22,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 27
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 28
+        },
+        {
+          "name": "images.image0",
+          "type": "IMAGE",
+          "link": 29
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "links": [
+            34
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "links": [],
+          "slot_index": 1
+        },
+        {
+          "name": "empty_latent",
+          "type": "LATENT",
+          "links": [
+            39
+          ],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ReferenceMultiLatent"
+      },
+      "widgets_values": [
+        "keep resolution"
+      ]
+    },
+    {
+      "id": 24,
+      "type": "KSamplerSelect",
+      "pos": [
+        1360,
+        560
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 23,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            37
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "KSamplerSelect"
+      },
+      "widgets_values": [
+        "euler"
+      ]
+    },
+    {
+      "id": 25,
+      "type": "RandomNoise",
+      "pos": [
+        1360,
+        680
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 24,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "noise_seed",
+          "type": "INT",
+          "link": 30,
+          "widget": {
+            "name": "noise_seed"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "NOISE",
+          "type": "NOISE",
+          "links": [
+            35
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RandomNoise"
+      },
+      "widgets_values": [
+        0,
+        "fixed"
+      ]
+    },
+    {
+      "id": 26,
+      "type": "Ideogram4Scheduler",
+      "pos": [
+        1360,
+        800
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 25,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "link": 31,
+          "widget": {
+            "name": "width"
+          }
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "link": 32,
+          "widget": {
+            "name": "height"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            38
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Ideogram4Scheduler"
+      },
+      "widgets_values": [
+        12,
+        1536,
+        1536,
+        1.25,
+        2.25,
+        0.25
+      ]
+    },
+    {
+      "id": 27,
+      "type": "BasicGuider",
+      "pos": [
+        1980,
+        120
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 26,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 33
+        },
+        {
+          "name": "conditioning",
+          "type": "CONDITIONING",
+          "link": 34
+        }
+      ],
+      "outputs": [
+        {
+          "name": "GUIDER",
+          "type": "GUIDER",
+          "links": [
+            36
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BasicGuider"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 28,
+      "type": "SamplerCustomAdvanced",
+      "pos": [
+        2240,
+        120
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 27,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "noise",
+          "type": "NOISE",
+          "link": 35
+        },
+        {
+          "name": "guider",
+          "type": "GUIDER",
+          "link": 36
+        },
+        {
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 37
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 38
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 39
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output",
+          "type": "LATENT",
+          "links": [
+            40
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "denoised_output",
+          "type": "LATENT",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SamplerCustomAdvanced"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 29,
+      "type": "VAEDecode",
+      "pos": [
+        2520,
+        120
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 28,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 40
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 41
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            42,
+            46
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 30,
+      "type": "Ideogram46Snapback",
+      "pos": [
+        2520,
+        300
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 29,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 42
+        },
+        {
+          "name": "reference",
+          "type": "IMAGE",
+          "link": 43
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            45
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Ideogram46Snapback"
+      },
+      "widgets_values": [
+        15.0,
+        4.0,
+        16.0,
+        true
+      ],
+      "title": "Restore untouched pixels"
+    },
+    {
+      "id": 31,
+      "type": "ComfySwitchNode",
+      "pos": [
+        2820,
+        180
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 30,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "switch",
+          "type": "BOOLEAN",
+          "link": 44,
+          "widget": {
+            "name": "switch"
+          }
+        },
+        {
+          "name": "on_true",
+          "type": "IMAGE",
+          "link": 45
+        },
+        {
+          "name": "on_false",
+          "type": "IMAGE",
+          "link": 46
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output",
+          "type": "IMAGE",
+          "links": [
+            47,
+            50
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ComfySwitchNode"
+      },
+      "widgets_values": [
+        true
+      ],
+      "title": "Keep untouched pixels?"
+    },
+    {
+      "id": 32,
+      "type": "GetImageSize",
+      "pos": [
+        2820,
+        360
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 31,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 47
+        }
+      ],
+      "outputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "links": [
+            48
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": [],
+          "slot_index": 1
+        },
+        {
+          "name": "batch_size",
+          "type": "INT",
+          "links": [],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "GetImageSize"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 33,
+      "type": "ComfyMathExpression",
+      "pos": [
+        3120,
+        360
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 32,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "values.a",
+          "type": "INT",
+          "link": 48
+        },
+        {
+          "name": "values.b",
+          "type": "INT",
+          "link": 49
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": [
+            51
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [],
+          "slot_index": 1
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": [],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "widgets_values": [
+        "a / b"
+      ],
+      "title": "The size of one canvas pixel in it"
+    },
+    {
+      "id": 34,
+      "type": "SpriteFusionPixelSnapper",
+      "pos": [
+        3420,
+        180
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 33,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 50
+        },
+        {
+          "name": "pixel_size",
+          "type": "FLOAT",
+          "link": 51,
+          "widget": {
+            "name": "pixel_size"
+          }
+        },
+        {
+          "name": "exact_width",
+          "type": "INT",
+          "link": 52,
+          "widget": {
+            "name": "exact_width"
+          }
+        },
+        {
+          "name": "exact_height",
+          "type": "INT",
+          "link": 53,
+          "widget": {
+            "name": "exact_height"
+          }
+        },
+        {
+          "name": "custom_palette",
+          "type": "STRING",
+          "link": 54,
+          "widget": {
+            "name": "custom_palette"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            60
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "grid_width",
+          "type": "INT",
+          "links": [],
+          "slot_index": 1
+        },
+        {
+          "name": "grid_height",
+          "type": "INT",
+          "links": [],
+          "slot_index": 2
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": [
+            58
+          ],
+          "slot_index": 3
+        },
+        {
+          "name": "key_color_used",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 4
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SpriteFusionPixelSnapper"
+      },
+      "widgets_values": [
+        48,
+        0.0,
+        "exact_size",
+        1,
+        64,
+        64,
+        "connected_chroma_key",
+        "auto",
+        36,
+        "majority",
+        "",
+        "uniform"
+      ],
+      "title": "Back onto the canvas's pixels"
+    },
+    {
+      "id": 35,
+      "type": "SolidMask",
+      "pos": [
+        3420,
+        540
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 34,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "link": 55,
+          "widget": {
+            "name": "width"
+          }
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "link": 56,
+          "widget": {
+            "name": "height"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            59
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SolidMask"
+      },
+      "widgets_values": [
+        0.0,
+        512,
+        512
+      ],
+      "title": "Nothing transparent"
+    },
+    {
+      "id": 36,
+      "type": "ComfySwitchNode",
+      "pos": [
+        3740,
+        380
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 35,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "switch",
+          "type": "BOOLEAN",
+          "link": 57,
+          "widget": {
+            "name": "switch"
+          }
+        },
+        {
+          "name": "on_true",
+          "type": "MASK",
+          "link": 58
+        },
+        {
+          "name": "on_false",
+          "type": "MASK",
+          "link": 59
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output",
+          "type": "MASK",
+          "links": [
+            61
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ComfySwitchNode"
+      },
+      "widgets_values": [
+        true
+      ]
+    },
+    {
+      "id": 37,
+      "type": "JoinImageWithAlpha",
+      "pos": [
+        4020,
+        180
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 36,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 60
+        },
+        {
+          "name": "alpha",
+          "type": "MASK",
+          "link": 61
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            62
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "JoinImageWithAlpha"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 38,
+      "type": "ETN_KritaOutput",
+      "pos": [
+        4320,
+        180
+      ],
+      "size": [
+        300,
+        100
+      ],
+      "flags": {},
+      "order": 37,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 62
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "ETN_KritaOutput"
+      },
+      "widgets_values": [
+        0,
+        0,
+        "Pixel edit (Ideogram)",
+        "default",
+        false
+      ],
+      "title": "Back to the app"
+    },
+    {
+      "id": 99,
+      "type": "MarkdownNote",
+      "pos": [
+        0,
+        -260
+      ],
+      "size": [
+        620,
+        220
+      ],
+      "flags": {},
+      "order": 38,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "## ProCraft - Pixel art edit (Ideogram 4.6)\n\nMade for ProCraft Diffusion. Keep this workflow **open in ComfyUI**: the app on your phone gets it as the **ComfyUI (live)** card. On the phone, hold that card and choose **Keep** to keep it for good.\n\nThe nodes marked *(from the app)* are filled in by the app: your canvas, your prompt, the selection. **Back to the app** sends the result to your phone. Pressing Run here does nothing useful."
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      1,
+      9,
+      0,
+      "INT"
+    ],
+    [
+      2,
+      1,
+      2,
+      9,
+      1,
+      "INT"
+    ],
+    [
+      3,
+      1,
+      1,
+      10,
+      0,
+      "INT"
+    ],
+    [
+      4,
+      9,
+      1,
+      10,
+      1,
+      "INT"
+    ],
+    [
+      5,
+      1,
+      2,
+      11,
+      0,
+      "INT"
+    ],
+    [
+      6,
+      9,
+      1,
+      11,
+      1,
+      "INT"
+    ],
+    [
+      7,
+      1,
+      0,
+      12,
+      0,
+      "IMAGE"
+    ],
+    [
+      8,
+      10,
+      1,
+      12,
+      1,
+      "INT"
+    ],
+    [
+      9,
+      11,
+      1,
+      12,
+      2,
+      "INT"
+    ],
+    [
+      10,
+      13,
+      0,
+      16,
+      0,
+      "MODEL"
+    ],
+    [
+      11,
+      14,
+      0,
+      16,
+      1,
+      "CLIP"
+    ],
+    [
+      12,
+      5,
+      0,
+      17,
+      0,
+      "*"
+    ],
+    [
+      13,
+      17,
+      0,
+      18,
+      0,
+      "STRING"
+    ],
+    [
+      14,
+      18,
+      0,
+      19,
+      0,
+      "STRING"
+    ],
+    [
+      15,
+      2,
+      0,
+      19,
+      1,
+      "*"
+    ],
+    [
+      16,
+      16,
+      1,
+      20,
+      0,
+      "CLIP"
+    ],
+    [
+      17,
+      19,
+      0,
+      20,
+      1,
+      "STRING"
+    ],
+    [
+      18,
+      1,
+      3,
+      20,
+      2,
+      "INT"
+    ],
+    [
+      19,
+      10,
+      1,
+      20,
+      3,
+      "INT"
+    ],
+    [
+      20,
+      11,
+      1,
+      20,
+      4,
+      "INT"
+    ],
+    [
+      21,
+      12,
+      0,
+      20,
+      5,
+      "IMAGE"
+    ],
+    [
+      22,
+      6,
+      0,
+      21,
+      0,
+      "*"
+    ],
+    [
+      23,
+      19,
+      0,
+      21,
+      1,
+      "STRING"
+    ],
+    [
+      24,
+      20,
+      0,
+      21,
+      2,
+      "STRING"
+    ],
+    [
+      25,
+      14,
+      0,
+      22,
+      0,
+      "CLIP"
+    ],
+    [
+      26,
+      21,
+      0,
+      22,
+      1,
+      "STRING"
+    ],
+    [
+      27,
+      22,
+      0,
+      23,
+      0,
+      "CONDITIONING"
+    ],
+    [
+      28,
+      15,
+      0,
+      23,
+      1,
+      "VAE"
+    ],
+    [
+      29,
+      12,
+      0,
+      23,
+      2,
+      "IMAGE"
+    ],
+    [
+      30,
+      1,
+      3,
+      25,
+      0,
+      "INT"
+    ],
+    [
+      31,
+      10,
+      1,
+      26,
+      0,
+      "INT"
+    ],
+    [
+      32,
+      11,
+      1,
+      26,
+      1,
+      "INT"
+    ],
+    [
+      33,
+      13,
+      0,
+      27,
+      0,
+      "MODEL"
+    ],
+    [
+      34,
+      23,
+      0,
+      27,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      35,
+      25,
+      0,
+      28,
+      0,
+      "NOISE"
+    ],
+    [
+      36,
+      27,
+      0,
+      28,
+      1,
+      "GUIDER"
+    ],
+    [
+      37,
+      24,
+      0,
+      28,
+      2,
+      "SAMPLER"
+    ],
+    [
+      38,
+      26,
+      0,
+      28,
+      3,
+      "SIGMAS"
+    ],
+    [
+      39,
+      23,
+      2,
+      28,
+      4,
+      "LATENT"
+    ],
+    [
+      40,
+      28,
+      0,
+      29,
+      0,
+      "LATENT"
+    ],
+    [
+      41,
+      15,
+      0,
+      29,
+      1,
+      "VAE"
+    ],
+    [
+      42,
+      29,
+      0,
+      30,
+      0,
+      "IMAGE"
+    ],
+    [
+      43,
+      12,
+      0,
+      30,
+      1,
+      "IMAGE"
+    ],
+    [
+      44,
+      7,
+      0,
+      31,
+      0,
+      "*"
+    ],
+    [
+      45,
+      30,
+      0,
+      31,
+      1,
+      "IMAGE"
+    ],
+    [
+      46,
+      29,
+      0,
+      31,
+      2,
+      "IMAGE"
+    ],
+    [
+      47,
+      31,
+      0,
+      32,
+      0,
+      "IMAGE"
+    ],
+    [
+      48,
+      32,
+      0,
+      33,
+      0,
+      "INT"
+    ],
+    [
+      49,
+      1,
+      1,
+      33,
+      1,
+      "INT"
+    ],
+    [
+      50,
+      31,
+      0,
+      34,
+      0,
+      "IMAGE"
+    ],
+    [
+      51,
+      33,
+      0,
+      34,
+      1,
+      "FLOAT"
+    ],
+    [
+      52,
+      1,
+      1,
+      34,
+      2,
+      "INT"
+    ],
+    [
+      53,
+      1,
+      2,
+      34,
+      3,
+      "INT"
+    ],
+    [
+      54,
+      3,
+      0,
+      34,
+      4,
+      "*"
+    ],
+    [
+      55,
+      1,
+      1,
+      35,
+      0,
+      "INT"
+    ],
+    [
+      56,
+      1,
+      2,
+      35,
+      1,
+      "INT"
+    ],
+    [
+      57,
+      4,
+      0,
+      36,
+      0,
+      "*"
+    ],
+    [
+      58,
+      34,
+      3,
+      36,
+      1,
+      "MASK"
+    ],
+    [
+      59,
+      35,
+      0,
+      36,
+      2,
+      "MASK"
+    ],
+    [
+      60,
+      34,
+      0,
+      37,
+      0,
+      "IMAGE"
+    ],
+    [
+      61,
+      36,
+      0,
+      37,
+      1,
+      "MASK"
+    ],
+    [
+      62,
+      37,
+      0,
+      38,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.7,
+      "offset": [
+        60,
+        320
+      ]
+    }
+  },
+  "version": 0.4
+}

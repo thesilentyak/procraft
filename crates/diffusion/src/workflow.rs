@@ -897,8 +897,8 @@ mod tests {
         let w = Workflow::parse("Pixel edit", include_str!("../tests/workflows/pixel-art-edit.json")).unwrap();
         let params = w.parameters(&Map::new());
         let names: Vec<_> = params.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["Palette", "Prompt", "Transparent background"]);
-        assert_eq!(params[2].kind, ParamKind::Toggle);
+        assert_eq!(names, ["Backdrop", "Palette", "Prompt", "Transparent background"]);
+        assert_eq!(params[3].kind, ParamKind::Toggle);
         let prepared = w
             .prepare(&params, &inputs(&[("Prompt", ParamValue::Text("give it a sword".into()))]), &Map::new())
             .unwrap();
@@ -908,9 +908,96 @@ mod tests {
         assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_width"), 64);
         assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_height"), 48);
         assert_eq!(input(&prepared, "ComfyMathExpression", "values.a"), 64);
-        let picture = input(&prepared, "ImageScaleBy", "image");
+        let picture = input(&prepared, "ImageScale", "image");
         assert_eq!(prepared.graph.class(picture[0].as_str().unwrap()), Some("ETN_LoadImageBase64"));
         assert_eq!(prepared.outputs[0].name, "Pixel edit");
+    }
+
+    #[test]
+    fn the_pixel_pose_minimax_starter_reads_and_prepares() {
+        let w = Workflow::parse("Pixel pose", include_str!("../tests/workflows/pixel-art-pose.json")).unwrap();
+        let params = w.parameters(&Map::new());
+        let names: Vec<_> = params.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Backdrop", "Character", "Palette", "Pose", "Prompt"]);
+        assert_eq!(params[1].kind, ParamKind::ImageLayer);
+        assert_eq!(params[3].kind, ParamKind::ImageLayer);
+        let mut run = inputs(&[
+            ("Prompt", ParamValue::Text("goblin archer jumping".into())),
+            ("Backdrop", ParamValue::Text("blue".into())),
+        ]);
+        run.layers.insert("Character".into(), picture(64, 48));
+        run.layers.insert("Pose".into(), picture(64, 48));
+        let prepared = w.prepare(&params, &run, &Map::new()).unwrap();
+        assert_eq!(prepared.graph.nodes_of("ETN_LoadImageBase64").len(), 3);
+        let pic1 = input(&prepared, "MiniMaxH3ImageConditioning", "images.image_1");
+        let pic2 = input(&prepared, "MiniMaxH3ImageConditioning", "images.image_2");
+        assert_eq!(prepared.graph.class(pic1[0].as_str().unwrap()), Some("ImageScale"));
+        assert_eq!(prepared.graph.class(pic2[0].as_str().unwrap()), Some("ImageScale"));
+        let texts: Vec<String> = prepared
+            .graph
+            .to_json()
+            .as_object()
+            .unwrap()
+            .values()
+            .filter(|n| n["class_type"] == "StringConcatenate")
+            .map(|n| n["inputs"]["string_b"].to_string())
+            .collect();
+        assert!(texts.iter().any(|t| t == "\"blue\""), "backdrop named in prompt: {texts:?}");
+        assert!(texts.iter().any(|t| t == "\"goblin archer jumping\""), "user prompt wired: {texts:?}");
+        assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_width"), 64);
+        assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_height"), 48);
+        assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "colors"), 48);
+        assert_eq!(prepared.outputs.len(), 1);
+        assert_eq!(prepared.outputs[0].name, "");
+        assert!(!w.animates());
+    }
+
+    #[test]
+    fn the_ideogram46_edit_starters_read_and_prepare() {
+        let pixel =
+            Workflow::parse("Pixel edit (Ideogram)", include_str!("../tests/workflows/pixel-art-edit-ideogram46.json"))
+                .unwrap();
+        let params = pixel.parameters(&Map::new());
+        let names: Vec<_> = params.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Backdrop", "Keep untouched pixels", "Magic prompt", "Palette", "Prompt", "Transparent background"]
+        );
+        assert_eq!(params[1].kind, ParamKind::Toggle);
+        assert_eq!(params[2].kind, ParamKind::Toggle);
+        assert_eq!(params[5].kind, ParamKind::Toggle);
+        let run = inputs(&[
+            ("Prompt", ParamValue::Text("give him a golden sword".into())),
+            ("Backdrop", ParamValue::Text("blue".into())),
+        ]);
+        let prepared = pixel.prepare(&params, &run, &Map::new()).unwrap();
+        assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_width"), 64);
+        assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "exact_height"), 48);
+        assert_eq!(input(&prepared, "SpriteFusionPixelSnapper", "colors"), 48);
+        let picture = input(&prepared, "ImageScale", "image");
+        assert_eq!(prepared.graph.class(picture[0].as_str().unwrap()), Some("ETN_LoadImageBase64"));
+        let ref_img = input(&prepared, "ReferenceMultiLatent", "images.image0");
+        assert_eq!(prepared.graph.class(ref_img[0].as_str().unwrap()), Some("ImageScale"));
+        assert_eq!(prepared.outputs[0].name, "Pixel edit (Ideogram)");
+        assert!(!pixel.animates());
+
+        let normal = Workflow::parse("Ideogram edit", include_str!("../tests/workflows/ideogram46-edit.json")).unwrap();
+        let params = normal.parameters(&Map::new());
+        let names: Vec<_> = params.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Keep untouched pixels", "Magic prompt", "Prompt"]);
+        assert_eq!(params[0].kind, ParamKind::Toggle);
+        assert_eq!(params[1].kind, ParamKind::Toggle);
+        let mut run = inputs(&[("Prompt", ParamValue::Text("make the hat red".into()))]);
+        let mut mask = vec![0u8; 64 * 48];
+        mask[20 * 64 + 20] = 255;
+        run.selection = Some(mask);
+        let prepared = normal.prepare(&params, &run, &Map::new()).unwrap();
+        let picture = input(&prepared, "ImageScaleToTotalPixels", "image");
+        assert_eq!(prepared.graph.class(picture[0].as_str().unwrap()), Some("ETN_LoadImageBase64"));
+        assert_eq!(input(&prepared, "ImageScale", "width"), 64);
+        assert_eq!(input(&prepared, "ImageScale", "height"), 48);
+        assert_eq!(prepared.outputs[0].name, "");
+        assert!(!normal.animates());
     }
 
     #[test]

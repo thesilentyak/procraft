@@ -169,49 +169,36 @@ internal object Workflows {
         return g.workflowCards().firstOrNull { it.id == id }?.reason ?: if (g.workflowCards().none { it.id == id }) "Pick a workflow" else null
     }
 
-    /** The cards, after the styles in the style row; a hold opens Keep (the live one) or the kept one's menu. */
-    @Composable
-    fun Cards(g: Generation, onChoose: () -> Unit) {
-        val context = LocalContext.current
-        val cards = remember(read, g.liveWorkflowRevision(), g.server().connection) { g.workflowCards() }
-        // a chosen card that's gone (its file deleted): back to the styles
-        if (chosen != null && cards.none { it.id == chosen }) chosen = null
-        for (card in cards) {
-            val shape = RoundedCornerShape(12.dp)
-            Box {
-                Column(
-                    Modifier.width(116.dp).height(76.dp).clip(shape).background(Card)
-                        .then(if (card.id == chosen) Modifier.border(2.dp, Pc.Accent, shape) else Modifier)
-                        .combinedClickable(remember { MutableInteractionSource() }, indication = null,
-                            onLongClick = { menu = card.id; keepName = ""; confirmDelete = false },
-                            onClick = { choose(context, card.id); onChoose() })
-                        .padding(10.dp),
-                ) {
-                    Row(Modifier.weight(1f)) {
-                        Text(card.name, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Badge()
-                    }
-                    Text(if (card.reason != null) (if (card.live) "Waiting for ComfyUI" else "Can't be read") else if (card.live) "Follows ComfyUI" else "Kept", color = if (card.reason != null) WARN else Dim, fontSize = 11.sp, maxLines = 1)
-                }
-                if (menu == card.id) Menu(g, card)
-            }
-        }
+    /** Opens the Keep / Export / Delete menu for `id`. */
+    fun openMenu(id: String) {
+        menu = id
+        keepName = ""
+        confirmDelete = false
     }
 
+    /** Closes any open workflow menu. */
+    fun closeMenu() {
+        menu = null
+    }
+
+    /** Whether the menu for `id` is currently open. */
+    fun isMenuOpen(id: String): Boolean = menu == id
+
     @Composable
-    private fun Badge() {
+    fun Badge() {
         val (ink, fill) = if (Pc.light) Color(0xFF1F6F5C) to Color(0x2630B58F) else Color(0xFF8FE0C8) to Color(0x3330B58F)
-        Box(Modifier.padding(start = 4.dp).height(16.dp).clip(RoundedCornerShape(8.dp)).background(fill).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(start = 6.dp).height(16.dp).clip(RoundedCornerShape(8.dp)).background(fill).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
             Text("Workflow", color = ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 
-    /** Under a card: Keep (a name, then Keep) for the live one; Export and Delete for a kept one. */
+    /** Under the selector's ⋯ button: Keep (a name, then Keep) for the live one; Export and Delete for a kept one. */
     @Composable
-    private fun Menu(g: Generation, card: WorkflowCard) {
+    fun MenuPopup(g: Generation, card: WorkflowCard) {
         val context = LocalContext.current
-        val down = with(LocalDensity.current) { (76.dp + 6.dp).roundToPx() }
+        val down = with(LocalDensity.current) { (56.dp + 6.dp).roundToPx() }
         androidx.compose.ui.window.Popup(
+            alignment = Alignment.TopEnd,
             offset = androidx.compose.ui.unit.IntOffset(0, down),
             onDismissRequest = { menu = null },
             properties = androidx.compose.ui.window.PopupProperties(focusable = true),

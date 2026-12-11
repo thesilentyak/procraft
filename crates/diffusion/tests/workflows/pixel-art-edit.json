@@ -33,6 +33,16 @@
       "max": 10000000000.0
     }
   },
+  "25": {
+    "class_type": "ETN_Parameter",
+    "inputs": {
+      "name": "Backdrop",
+      "type": "text",
+      "default": "white",
+      "min": -10000000000.0,
+      "max": 10000000000.0
+    }
+  },
   "5": {
     "class_type": "ETN_KritaSelection",
     "inputs": {
@@ -43,7 +53,7 @@
   "6": {
     "class_type": "ComfyMathExpression",
     "inputs": {
-      "expression": "max(1, floor(2048 / max(a, b)))",
+      "expression": "max(1, floor(1024 / max(a, b)))",
       "values.a": [
         "1",
         1
@@ -54,17 +64,50 @@
       ]
     }
   },
+  "23": {
+    "class_type": "ComfyMathExpression",
+    "inputs": {
+      "expression": "ceil(a * b / 32) * 32",
+      "values.a": [
+        "1",
+        1
+      ],
+      "values.b": [
+        "6",
+        1
+      ]
+    }
+  },
+  "24": {
+    "class_type": "ComfyMathExpression",
+    "inputs": {
+      "expression": "ceil(a * b / 32) * 32",
+      "values.a": [
+        "1",
+        2
+      ],
+      "values.b": [
+        "6",
+        1
+      ]
+    }
+  },
   "7": {
-    "class_type": "ImageScaleBy",
+    "class_type": "ImageScale",
     "inputs": {
       "upscale_method": "nearest-exact",
+      "crop": "disabled",
       "image": [
         "1",
         0
       ],
-      "scale_by": [
-        "6",
-        0
+      "width": [
+        "23",
+        1
+      ],
+      "height": [
+        "24",
+        1
       ]
     }
   },
@@ -89,11 +132,36 @@
       "vae_name": "minimax_h3_image_vae_fp16.safetensors"
     }
   },
+  "26": {
+    "class_type": "StringConcatenate",
+    "inputs": {
+      "string_a": "Edit <Picture 1>, keeping it crisp 2D pixel art with dark outlines and flat colours on a plain solid ",
+      "delimiter": "",
+      "string_b": [
+        "25",
+        0
+      ]
+    }
+  },
+  "27": {
+    "class_type": "StringConcatenate",
+    "inputs": {
+      "string_b": " background: ",
+      "delimiter": "",
+      "string_a": [
+        "26",
+        0
+      ]
+    }
+  },
   "11": {
     "class_type": "StringConcatenate",
     "inputs": {
-      "string_a": "Edit <Picture 1>, keeping it pixel art on a plain background: ",
       "delimiter": "",
+      "string_a": [
+        "27",
+        0
+      ],
       "string_b": [
         "2",
         0
@@ -103,8 +171,6 @@
   "12": {
     "class_type": "MiniMaxH3ImageConditioning",
     "inputs": {
-      "width": 0,
-      "height": 0,
       "clip": [
         "9",
         0
@@ -116,6 +182,14 @@
       "prompt": [
         "11",
         0
+      ],
+      "width": [
+        "23",
+        1
+      ],
+      "height": [
+        "24",
+        1
       ],
       "images.image_1": [
         "7",
@@ -201,12 +275,12 @@
   "18": {
     "class_type": "SpriteFusionPixelSnapper",
     "inputs": {
-      "colors": 24,
+      "colors": 48,
       "output_mode": "exact_size",
       "output_scale": 1,
       "transparency": "connected_chroma_key",
       "key_color": "auto",
-      "key_tolerance": 32,
+      "key_tolerance": 36,
       "cell_method": "majority",
       "grid_mode": "uniform",
       "image": [

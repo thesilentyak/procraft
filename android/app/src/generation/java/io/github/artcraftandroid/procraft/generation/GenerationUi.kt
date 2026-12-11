@@ -188,8 +188,9 @@ object GenerationUi {
     private var state by mutableStateOf(GenerationState(null, emptyList(), null, null))
     // counts the times the styles folder was read, so the cards follow it
     private var stylesRead by mutableStateOf(0)
-    // a style card's menu (its id; "+" for the + card's), and a style being asked about deleting
+    // a style card's menu (its id; "+" for the + button's), the dropdown picker open state, and a style being deleted
     private var styleMenu by mutableStateOf<String?>(null)
+    private var pickerOpen by mutableStateOf(false)
     private var styleDeleting by mutableStateOf<io.github.artcraftandroid.procraft.core.StyleInfo?>(null)
     private var server by mutableStateOf<ServerStatus?>(null)
     private var last: RunSettings? = null
@@ -433,7 +434,12 @@ object GenerationUi {
             // opened again however it was, the box is no longer being set
             GenerationMask.boxEditing = false
             vm.aiShowsMask = true
-            onDispose { vm.aiShowsMask = false }
+            onDispose {
+                vm.aiShowsMask = false
+                pickerOpen = false
+                styleMenu = null
+                Workflows.closeMenu()
+            }
         }
         Popover(400.dp, arrowX, modifier.then(room)) {
             when {
@@ -489,52 +495,198 @@ object GenerationUi {
         Title()
         val styles = remember(server, stylesRead) { g.styles() }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            // the styles: cards in a row, the chosen one ringed
-            Label("STYLE")
+            // full-width dropdown selector for workflows and styles, plus ⋯ actions and + button
+            Label("WORKFLOW / STYLE")
             // the style kept from last time, once it's among the styles (the styles folder may be read
             // after the first look)
             keptStyle?.let { k -> if (styles.any { it.id == k }) { style = k; keptStyle = null } }
             if (styles.none { it.id == style }) (styles.firstOrNull { it.reason == null } ?: styles.firstOrNull())?.let { style = it.id }
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (s in styles) {
-                    val shape = RoundedCornerShape(12.dp)
-                    Box {
-                    Column(
-                        Modifier.width(116.dp).height(76.dp).clip(shape).background(Card)
-                            .then(if (s.id == style && Workflows.chosen == null) Modifier.border(2.dp, Pc.Accent, shape) else Modifier)
-                            .combinedClickable(remember { MutableInteractionSource() }, indication = null, onLongClick = { styleMenu = s.id }, onClick = { keptStyle = null; style = s.id; Workflows.choose(formContext, null) })
-                            .padding(10.dp),
-                    ) {
-                        Row(Modifier.weight(1f)) {
-                            // a word too long for the room beside the badge makes the name smaller,
-                            // rather than broken inside the word ("Importe" / "d test")
-                            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
-                                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-                                val fits = remember(s.name, constraints.maxWidth) {
-                                    val style14 = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    s.name.split(' ').filter { it.isNotEmpty() }.all { measurer.measure(it, style14).size.width <= constraints.maxWidth }
-                                }
-                                Text(s.name, color = Ink, fontSize = if (fits) 14.sp else 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            }
-                            FamilyBadge(s.family)
+            val workflowCards = remember(Workflows.read, g.liveWorkflowRevision(), g.server().connection) { g.workflowCards() }
+            if (Workflows.chosen != null && workflowCards.none { it.id == Workflows.chosen }) Workflows.chosen = null
+            val activeWorkflow = Workflows.chosen?.let { id -> workflowCards.firstOrNull { it.id == id } }
+            val activeStyle = styles.firstOrNull { it.id == style }
+            val selectorShape = RoundedCornerShape(12.dp)
+            Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).heightIn(min = 56.dp).clip(selectorShape).background(Card)
+                        .then(if (pickerOpen) Modifier.border(1.5.dp, Pc.Accent, selectorShape) else Modifier)
+                        .tap {
+                            pickerOpen = !pickerOpen
+                            styleMenu = null
+                            Workflows.closeMenu()
                         }
-                        val note = s.note
-                        if (note != null) Text(note, color = WARN, fontSize = 11.sp, maxLines = 1)
-                        else Text("${s.steps} steps · CFG ${s.cfg}", color = Dim, fontSize = 11.sp, maxLines = 1)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        when {
+                            activeWorkflow != null -> {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(activeWorkflow.name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    Workflows.Badge()
+                                }
+                                val sub = if (activeWorkflow.reason != null) (if (activeWorkflow.live) "Waiting for ComfyUI" else "Can't be read") else if (activeWorkflow.live) "Follows ComfyUI" else "Kept"
+                                Text(sub, color = if (activeWorkflow.reason != null) WARN else Dim, fontSize = 11.sp, maxLines = 1)
+                            }
+                            activeStyle != null -> {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(activeStyle.name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    FamilyBadge(activeStyle.family)
+                                }
+                                val note = activeStyle.note
+                                if (note != null) Text(note, color = WARN, fontSize = 11.sp, maxLines = 1)
+                                else Text("${activeStyle.steps} steps · CFG ${activeStyle.cfg}", color = Dim, fontSize = 11.sp, maxLines = 1)
+                            }
+                            else -> {
+                                Text("No style or workflow", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("No Anima model on the server", color = Dim, fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
                     }
-                    if (styleMenu == s.id) StyleMenu(g, s)
+                    Spacer(Modifier.width(8.dp))
+                    Chevron(up = pickerOpen, Dim)
+                }
+                // actions for the currently selected workflow or style (Keep / Export / Delete / Edit / Duplicate)
+                if (activeWorkflow != null || activeStyle != null) {
+                    Box {
+                        Box(
+                            Modifier.size(44.dp, 56.dp).clip(selectorShape).background(Card).tap {
+                                pickerOpen = false
+                                if (activeWorkflow != null) {
+                                    styleMenu = null
+                                    if (Workflows.isMenuOpen(activeWorkflow.id)) Workflows.closeMenu() else Workflows.openMenu(activeWorkflow.id)
+                                } else if (activeStyle != null) {
+                                    Workflows.closeMenu()
+                                    styleMenu = if (styleMenu == activeStyle.id) null else activeStyle.id
+                                }
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("⋯", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (activeWorkflow != null && Workflows.isMenuOpen(activeWorkflow.id)) Workflows.MenuPopup(g, activeWorkflow)
+                        if (activeWorkflow == null && activeStyle != null && styleMenu == activeStyle.id) StyleMenu(g, activeStyle)
                     }
                 }
-                // the workflows from ComfyUI: the live one, then the kept ones
-                Workflows.Cards(g) { error = null }
-                // the + card: New style (from the chosen one) or Import… (a style or workflow file)
+                // the + button: New style or Import… (a style or workflow file)
                 Box {
-                    Box(Modifier.width(56.dp).height(76.dp).clip(RoundedCornerShape(12.dp)).background(Card).tap { styleMenu = "+" }, contentAlignment = Alignment.Center) {
-                        Text("+", color = Dim, fontSize = 26.sp)
+                    Box(
+                        Modifier.size(44.dp, 56.dp).clip(selectorShape).background(Card).tap {
+                            pickerOpen = false
+                            Workflows.closeMenu()
+                            styleMenu = if (styleMenu == "+") null else "+"
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("+", color = Dim, fontSize = 24.sp)
                     }
                     if (styleMenu == "+") PlusMenu(g) { importInForm.launch(arrayOf("*/*")) }
                 }
-                if (styles.isEmpty()) Text("No Anima model on the server", color = Dim, fontSize = 14.sp, modifier = Modifier.padding(vertical = 26.dp))
+            }
+            if (pickerOpen) {
+                val listBg = if (Pc.light) Color(0xFFF3F3F5) else Color(0xFF232327)
+                val listBorder = if (Pc.light) Color(0x22000000) else Color(0x22FFFFFF)
+                val selectedTint = Pc.Accent.copy(alpha = if (Pc.light) 0.12f else 0.20f)
+                Column(
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp).fillMaxWidth().heightIn(max = 320.dp)
+                        .clip(selectorShape).background(listBg).border(1.dp, listBorder, selectorShape)
+                        .verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                ) {
+                    if (workflowCards.isNotEmpty()) {
+                        Text("WORKFLOWS", color = Dim, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                        for (card in workflowCards) {
+                            val selected = card.id == Workflows.chosen
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp).clip(RoundedCornerShape(9.dp))
+                                    .background(if (selected) selectedTint else Color.Transparent)
+                                    .combinedClickable(
+                                        remember { MutableInteractionSource() }, indication = null,
+                                        onLongClick = {
+                                            Workflows.choose(formContext, card.id)
+                                            error = null
+                                            pickerOpen = false
+                                            Workflows.openMenu(card.id)
+                                        },
+                                        onClick = {
+                                            Workflows.choose(formContext, card.id)
+                                            error = null
+                                            pickerOpen = false
+                                        },
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(card.name, color = Ink, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    val sub = if (card.reason != null) (if (card.live) "Waiting for ComfyUI" else "Can't be read") else if (card.live) "Follows ComfyUI" else "Kept"
+                                    Text(sub, color = if (card.reason != null) WARN else Dim, fontSize = 11.sp, maxLines = 1)
+                                }
+                                if (selected) Text("✓", color = Pc.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
+                                Box(
+                                    Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).tap {
+                                        Workflows.choose(formContext, card.id)
+                                        error = null
+                                        pickerOpen = false
+                                        Workflows.openMenu(card.id)
+                                    },
+                                    contentAlignment = Alignment.Center,
+                                ) { Text("⋯", color = Dim, fontSize = 16.sp) }
+                            }
+                        }
+                    }
+                    if (workflowCards.isNotEmpty() && styles.isNotEmpty()) {
+                        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(listBorder))
+                    }
+                    if (styles.isNotEmpty()) {
+                        Text("STYLES", color = Dim, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                        for (s in styles) {
+                            val selected = s.id == style && Workflows.chosen == null
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp).clip(RoundedCornerShape(9.dp))
+                                    .background(if (selected) selectedTint else Color.Transparent)
+                                    .combinedClickable(
+                                        remember { MutableInteractionSource() }, indication = null,
+                                        onLongClick = {
+                                            keptStyle = null
+                                            style = s.id
+                                            Workflows.choose(formContext, null)
+                                            pickerOpen = false
+                                            styleMenu = s.id
+                                        },
+                                        onClick = {
+                                            keptStyle = null
+                                            style = s.id
+                                            Workflows.choose(formContext, null)
+                                            pickerOpen = false
+                                        },
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(s.name, color = Ink, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                        FamilyBadge(s.family)
+                                    }
+                                    val note = s.note
+                                    if (note != null) Text(note, color = WARN, fontSize = 11.sp, maxLines = 1)
+                                    else Text("${s.steps} steps · CFG ${s.cfg}", color = Dim, fontSize = 11.sp, maxLines = 1)
+                                }
+                                if (selected) Text("✓", color = Pc.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
+                                Box(
+                                    Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).tap {
+                                        keptStyle = null
+                                        style = s.id
+                                        Workflows.choose(formContext, null)
+                                        pickerOpen = false
+                                        styleMenu = s.id
+                                    },
+                                    contentAlignment = Alignment.Center,
+                                ) { Text("⋯", color = Dim, fontSize = 16.sp) }
+                            }
+                        }
+                    }
+                }
             }
             // the prompt
             Label("PROMPT")
@@ -744,8 +896,9 @@ object GenerationUi {
             s.file != null -> listOf("Edit", "Duplicate", "Export…", "Delete…")
             else -> listOf("Duplicate")
         }
-        val down = with(LocalDensity.current) { (76.dp + 6.dp).roundToPx() }
+        val down = with(LocalDensity.current) { (56.dp + 6.dp).roundToPx() }
         androidx.compose.ui.window.Popup(
+            alignment = Alignment.TopEnd,
             offset = androidx.compose.ui.unit.IntOffset(0, down),
             onDismissRequest = { styleMenu = null },
             properties = androidx.compose.ui.window.PopupProperties(focusable = true),
@@ -778,8 +931,9 @@ object GenerationUi {
     /** The + card's menu under it: New style, Import…. */
     @Composable
     private fun PlusMenu(g: Generation, import: () -> Unit) {
-        val down = with(LocalDensity.current) { (76.dp + 6.dp).roundToPx() }
+        val down = with(LocalDensity.current) { (56.dp + 6.dp).roundToPx() }
         androidx.compose.ui.window.Popup(
+            alignment = Alignment.TopEnd,
             offset = androidx.compose.ui.unit.IntOffset(0, down),
             onDismissRequest = { styleMenu = null },
             properties = androidx.compose.ui.window.PopupProperties(focusable = true),
