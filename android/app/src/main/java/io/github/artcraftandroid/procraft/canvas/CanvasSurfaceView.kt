@@ -325,6 +325,7 @@ class CanvasSurfaceView(context: Context, private val vm: CanvasViewModel) : Sur
             TouchCommand.PuppetChanged -> {
                 vm.puppet.refresh()
                 vm.pose.refresh()
+                vm.backgroundTool.refresh()
             }
             is TouchCommand.GuideNodeTapped -> vm.guideNodeMenu = CanvasViewModel.GuideNodeMenu(c.point?.toInt(), Offset(c.x, c.y))
         }

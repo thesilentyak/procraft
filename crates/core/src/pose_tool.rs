@@ -329,9 +329,9 @@ impl State {
         points * self.display_scale / self.view.map_or(1.0, |v| v.to_screen().scale_factor()).max(1e-3)
     }
 
-    /// The correcting brush from `a` to `b`: the pixels it covers.
-    fn brushed(&self, a: Vec2, b: Vec2) -> Vec<(u32, u32)> {
-        let radius = self.canvas_length(BRUSH_PT).max(0.5);
+    /// The brush from `a` to `b`, `radius_pt` points on the screen: the pixels it covers.
+    pub(crate) fn brushed(&self, a: Vec2, b: Vec2, radius_pt: f32) -> Vec<(u32, u32)> {
+        let radius = self.canvas_length(radius_pt).max(0.5);
         let (w, h) = (self.doc.width() as f32, self.doc.height() as f32);
         let steps = ((b - a).length() / (radius * 0.5).max(0.5)).ceil().clamp(1.0, 512.0) as u32;
         let mut out = Vec::new();
@@ -428,7 +428,7 @@ impl CanvasSession {
                 st.pose_tool.as_ref().is_some_and(|s| s.step == PoseStep::Skeleton && s.tool == SkeletonTool::Correct);
             if correcting {
                 let from = st.pose_tool.as_ref().and_then(|s| s.grab.as_ref()).map_or(p, |g| g.from);
-                let brushed = st.brushed(from, p);
+                let brushed = st.brushed(from, p, BRUSH_PT);
                 if let Some(s) = st.pose_tool.as_mut() {
                     s.stroke.extend(brushed);
                     if let Some(g) = s.grab.as_mut() {

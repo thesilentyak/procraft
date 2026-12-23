@@ -14,6 +14,7 @@ pub mod cmyk;
 pub mod crop;
 pub mod csp;
 pub mod curve;
+pub mod cutout;
 #[cfg(test)]
 mod damaged;
 pub mod document;

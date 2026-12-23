@@ -357,7 +357,8 @@ impl State {
     /// hidden under the overlay's pose in Pose). Returns what to give back after.
     pub(crate) fn puppet_shows(&mut self) -> Option<(Option<LayerId>, LayerId, bool)> {
         let puppet = self.puppet.as_ref().map(|s| (s.group, s.step != PuppetStep::Pose));
-        let (group, rest) = puppet.or_else(|| self.pose_shows())?;
+        let background = self.background_tool.as_ref().map(|s| (s.layer(), false));
+        let (group, rest) = puppet.or_else(|| self.pose_shows()).or(background)?;
         let was = (self.doc.solo, group, self.doc.layer(group).is_some_and(|l| l.visible));
         self.doc.solo = Some(group);
         self.doc.set_visible(group, rest);
@@ -418,6 +419,9 @@ impl CanvasSession {
 
     /// The open puppet's touches: down at window point `at`.
     pub(crate) fn puppet_down(&self, at: (f32, f32)) {
+        if self.background_down(at) {
+            return;
+        }
         if self.pose_down(at) {
             return;
         }
@@ -472,6 +476,9 @@ impl CanvasSession {
 
     /// The touch moved to window point `at`: what it took follows.
     pub(crate) fn puppet_move(&self, at: (f32, f32)) {
+        if self.background_move(at) {
+            return;
+        }
         if self.pose_move(at) {
             return;
         }
@@ -541,6 +548,9 @@ impl CanvasSession {
 
     /// The touch lifted at window point `at` (a tap when `tapped`).
     pub(crate) fn puppet_up(&self, at: (f32, f32), tapped: bool, cancelled: bool) {
+        if self.background_up(at, tapped, cancelled) {
+            return;
+        }
         if self.pose_up(at, tapped, cancelled) {
             return;
         }

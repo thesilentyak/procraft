@@ -266,6 +266,11 @@ Package `io.github.hekel1989.procraftdiffusion.debug` (the old ProCraft debug ap
   `crates/core/src/pose_tool.rs`, `android/.../ui/PoseUi.kt`. Its touches come through puppet mode's
   hooks (`puppet_down` and so on). A change to the fitting is tried on several characters: a rule
   for one has moved others.
+- **Remove Background** (built 2026-12-22): a layer option that finds a plain background itself and is
+  put right by tapping. `crates/engine/src/cutout.rs` (what goes, soft edges),
+  `crates/core/src/background_tool.rs`, `android/.../ui/BackgroundUi.kt`. It leaves a busy scene and a
+  hard black floor shadow for the user to tap. A change to its rules is checked on white clothes on
+  white, a floor shadow, a gradient and a busy scene together: a fix for one has broken another.
 
 ## Working with DeepSeek (optional)
 

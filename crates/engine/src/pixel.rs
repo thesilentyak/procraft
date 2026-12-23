@@ -830,6 +830,23 @@ pub fn key_still(frame: &mut [u8], backdrop: [u8; 3], colours: &[[u8; 3]], width
     if pale { cleared } else { cleared + key_backdrop(frame, backdrop, colours) }
 }
 
+/// Takes a flat panel and a floor shadow drawn behind a character from a picture already clear
+/// round it, and, where there was a panel, what was left of the `backdrop` it stood on. Returns
+/// how many pixels were cleared.
+pub fn clear_behind(frame: &mut [u8], backdrop: [u8; 3], width: u32, height: u32) -> usize {
+    let mut still = Still::new(frame, width as usize, height as usize);
+    if still.width * still.height * 4 != still.rgba.len() || still.rgba.is_empty() {
+        return 0;
+    }
+    let before = still.solid();
+    still.clear_panel(backdrop);
+    if still.solid() < before && backdrop_is_pale(backdrop) {
+        still.clear_reaching_outside(backdrop);
+    }
+    still.clear_floor_shadow();
+    before - still.solid()
+}
+
 fn solid(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
 }

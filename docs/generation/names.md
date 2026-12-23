@@ -108,6 +108,7 @@ when something gets a name, and change it here first when a name changes.
 | **Correct** | Pixels painted onto the chosen joint's bone. | "Correct" |
 | **Hidden part** | A limb's flesh the drawing hides, drawn in under it. | "Draw the part that's hidden" |
 | **Fill between** | Frames drawn between the poses, without AI. | "Fill between" |
+| **Remove Background** | A paint layer's background taken away without AI, then put right by tapping or brushing (`crates/engine/src/cutout.rs`, `crates/core/src/background_tool.rs`, `ui/BackgroundUi.kt`). | "Remove Background", "Erase", "Keep", "Strength" |
 | **Fill behind** | Fills the gap a cut part left, from the picture's own colours. | "Fill behind" |
 | **In-between the poses** | (P4, later) AI in-betweens for each pair of pose frames. | "In-between the poses" |
 | **Backdrop** (parameter) | A workflow's hidden text parameter the app fills with the backdrop colour's name on pixel art. | never shown |

@@ -2124,6 +2124,9 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The pose tool (ui/PoseUi.kt). */
     val pose by lazy { io.github.artcraftandroid.procraft.ui.PoseToolState(this) }
+
+    /** The Remove Background tool (ui/BackgroundUi.kt). */
+    val backgroundTool by lazy { io.github.artcraftandroid.procraft.ui.BackgroundToolState(this) }
     var symmetryOptionsOpen by mutableStateOf(false)
 
     /**
@@ -10405,6 +10408,7 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
         refreshAnimation()
         puppet.refresh()
         pose.refresh()
+        backgroundTool.refresh()
     }
 
     private fun refreshFlags() {

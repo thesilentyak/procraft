@@ -9085,7 +9085,7 @@ fn a_layer_s_options_follow_what_it_is() {
     ];
     #[cfg(feature = "generation")]
     paint_rows.push(O::ControlLayer);
-    paint_rows.extend([O::Invert, O::Reference, O::MergeDown, O::CombineDown]);
+    paint_rows.extend([O::Invert, O::RemoveBackground, O::Reference, O::MergeDown, O::CombineDown]);
     assert_eq!(options(top), paint_rows);
     // the bottom one has nothing to merge into or clip to
     assert!(!options(bottom).contains(&O::MergeDown) && !options(bottom).contains(&O::ClippingMask));

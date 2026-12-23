@@ -163,6 +163,8 @@ pub enum LayerOption {
     Puppet,
     /// Pose, or Open Pose (on pixel art; docs/pixel-art/10).
     Pose,
+    /// Take the background away, touched up by hand.
+    RemoveBackground,
 }
 
 /// A row of a layer's options menu: what it does, its label, whether it can be chosen, and for a
@@ -555,6 +557,11 @@ impl CanvasSession {
         let mut rows = layer_options(l, masked, guided);
         rows.extend(self.puppet_row(l));
         rows.extend(self.pose_row(l));
+        // (beside Invert: Merge Mask stays last)
+        if let Some(row) = self.background_row(l) {
+            let at = rows.iter().position(|r| r.option == LayerOption::Invert).map_or(rows.len(), |i| i + 1);
+            rows.insert(at, row);
+        }
         rows
     }
 

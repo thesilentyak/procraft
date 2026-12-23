@@ -19,6 +19,7 @@ mod adjusting;
 mod animation;
 mod animation_names;
 mod app_log;
+mod background_tool;
 mod bars;
 mod big_pictures;
 mod blend_wheel;
@@ -190,6 +191,7 @@ pub use animation::{
 };
 pub use animation_names::AnimationName;
 pub use app_log::process_line;
+pub use background_tool::{BackgroundToolView, BackgroundTouch};
 pub use bars::{BarHang, BarLayout, BarPlace, BarSides, EdgeCollapse, HangSide, LayoutBar, WindowEdge, bar_layout_key};
 pub use big_pictures::{big_pictures_left, wait_for_big_pictures};
 pub use blend_wheel::{
@@ -965,6 +967,8 @@ pub(crate) struct State {
     puppet: Option<puppet::PuppetSession>,
     /// The pose tool, while open.
     pose_tool: Option<Box<pose_tool::PoseSession>>,
+    /// Remove Background, while open.
+    background_tool: Option<Box<background_tool::BackgroundSession>>,
     /// An adjustment is open on the current layer, and what it last drew.
     adjusting: bool,
     /// The open adjustment's values, as the apps show them (adjusting.rs).
@@ -2391,6 +2395,7 @@ impl CanvasSession {
             mask_stroke: mask_brush::MaskStroke::default(),
             puppet: None,
             pose_tool: None,
+            background_tool: None,
             feather_base: None,
             feather_edge: false,
             selection_outlines: Vec::new(),
@@ -3489,6 +3494,9 @@ impl CanvasSession {
         if self.shared.lock().plugin_stepping > 0 {
             return None;
         }
+        if self.background_undo() {
+            return None;
+        }
         // a plugin's own artwork goes back through what it kept; the canvas's own steps (an action's,
         // say) once it has none
         if self.plugin_undo(true) == Some(true) {
@@ -3546,7 +3554,7 @@ impl CanvasSession {
 
     /// Redoes the last step undone; returns what it was called, if it was named.
     pub fn redo(&self) -> Option<String> {
-        if self.shared.lock().plugin_stepping > 0 {
+        if self.shared.lock().plugin_stepping > 0 || self.shared.lock().background_tool.is_some() {
             return None;
         }
         if self.plugin_undo(false) == Some(true) {
