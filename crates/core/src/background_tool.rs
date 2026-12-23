@@ -82,6 +82,19 @@ impl State {
         }
     }
 
+    /// Whether nothing painted shows under `layer`: only the canvas's own background.
+    fn nothing_under(&mut self, layer: LayerId) -> bool {
+        let under: Vec<LayerId> = self
+            .doc
+            .layers()
+            .iter()
+            .take_while(|l| l.id != layer)
+            .filter(|l| l.kind == LayerKind::Paint && self.doc.shows(l.id))
+            .map(|l| l.id)
+            .collect();
+        under.into_iter().all(|l| self.painted_box(l).is_none())
+    }
+
     /// Clears the canvas overlay, if it has one.
     fn clear_background_overlay(&mut self) {
         if let (Some(canvas), Some(gpu)) = (self.canvas.as_mut(), self.gpu.as_ref()) {
@@ -324,7 +337,8 @@ impl CanvasSession {
     }
 
     /// Finishes Remove Background: Done (`keep`) writes the layer as one undo step named "remove
-    /// background" when the picture changed; Cancel leaves the layer untouched. False if it wasn't
+    /// background" when the picture changed, hiding the canvas's own background with it when that
+    /// is all there is under the layer; Cancel leaves the layer untouched. False if it wasn't
     /// open.
     pub fn finish_remove_background(&self, keep: bool) -> bool {
         {
@@ -333,11 +347,18 @@ impl CanvasSession {
             let Some(s) = st.background_tool.take() else { return false };
             if keep && st.doc.layer(s.layer).is_some() {
                 let picture = s.cutout.picture();
-                if picture != s.original
-                    && let Some(canvas) = st.canvas.as_mut()
-                {
-                    canvas.name_next_step("remove background");
-                    canvas.write_layer(s.layer, premultiplied(picture));
+                if picture != s.original {
+                    let before = st.doc.clone();
+                    // the canvas's own background (white, to begin with) would show where the
+                    // picture's was, as if nothing had gone
+                    if st.nothing_under(s.layer) {
+                        st.doc.background_visible = false;
+                    }
+                    let full = IRect::from_size(st.doc.width(), st.doc.height());
+                    if let Some(canvas) = st.canvas.as_mut() {
+                        canvas.name_next_step("remove background");
+                        canvas.write_layer_parts_and_document(vec![(s.layer, full, premultiplied(picture))], before);
+                    }
                 }
             }
             st.clear_background_overlay();
@@ -517,5 +538,37 @@ mod tests {
         assert_eq!(after.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count(), 400);
         s.undo();
         assert_eq!(pixels(&s, layer), before, "one undo puts the background back");
+    }
+
+    /// What is seen counts, not only the layer: a white canvas under a white background taken away
+    /// looks as if nothing happened.
+    #[test]
+    fn what_is_gone_is_seen_to_be_gone() {
+        let Some(s) = session(SIDE, SIDE) else { return };
+        let picture = |back: [u8; 4]| {
+            let block = |i: u32| (10..30).contains(&(i % SIDE)) && (10..30).contains(&(i / SIDE));
+            let rgba = (0..SIDE * SIDE).flat_map(|i| if block(i) { [200, 60, 50, 255] } else { back }).collect();
+            crate::ThumbnailImage { width: SIDE, height: SIDE, rgba }
+        };
+        let seen = |x, y| crate::tests::pixel(&s, x, y);
+        // over the empty layer a new artwork has
+        let layer = s.insert_image(picture([255; 4]), false).unwrap();
+        assert!(s.background().visible);
+        assert!(s.start_remove_background(layer) && s.finish_remove_background(true));
+        assert_eq!((seen(3, 3), seen(20, 20)), ([0; 4], [200, 60, 50, 255]));
+        assert!(!s.background().visible);
+        s.undo();
+        assert_eq!(seen(3, 3), [255; 4]);
+        assert!(s.background().visible, "one undo puts both back");
+        s.redo();
+        assert_eq!(seen(3, 3), [0; 4]);
+        // with something painted under it, that shows and the canvas's background stays as it is
+        s.set_background_visible(true);
+        let over = s.insert_image(picture([255, 255, 255, 255]), false).unwrap();
+        assert!(s.start_remove_background(over) && s.finish_remove_background(true));
+        assert!(s.background().visible);
+        // and Cancel leaves it too
+        assert!(s.start_remove_background(layer) && s.finish_remove_background(false));
+        assert!(s.background().visible);
     }
 }

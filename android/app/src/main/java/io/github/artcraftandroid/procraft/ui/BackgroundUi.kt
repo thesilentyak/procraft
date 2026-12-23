@@ -80,7 +80,9 @@ class BackgroundToolState(private val vm: CanvasViewModel) {
 
     fun done() {
         strengthOpen = false
+        val shown = vm.background.visible
         act { it.finishRemoveBackground(true) }
+        if (shown && !vm.background.visible) vm.showDone("Background removed, and the canvas background hidden")
     }
 
     fun cancel() {
