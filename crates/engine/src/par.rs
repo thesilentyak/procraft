@@ -161,10 +161,14 @@ pub fn each_part<T: Send>(items: &mut [T], part: usize, f: impl Fn(&mut [T]) + S
 mod tests {
     use super::*;
 
+    /// Held by the tests that change, or count on, how many threads the whole process may use.
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Work begun within a few threads is spread over no more, on that thread only, and after it as
     /// before.
     #[test]
     fn work_held_to_a_few_threads_is_spread_over_no_more() {
+        let _alone = ONE_AT_A_TIME.lock();
         let all = cores();
         assert_eq!(within_threads(1, cores), 1);
         assert_eq!(within_threads(2, cores), all.min(2));
@@ -198,6 +202,7 @@ mod tests {
     /// whole and the same, done by the thread asking; and held to fewer threads, likewise.
     #[test]
     fn work_goes_on_where_no_thread_can_be_made() {
+        let _alone = ONE_AT_A_TIME.lock();
         let items: Vec<u32> = (0..500).collect();
         let whole = side_by_side(&items, |v| v * 5);
         let mut parts: Vec<u32> = (0..500).collect();
