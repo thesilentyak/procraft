@@ -2183,7 +2183,9 @@ fn keep(id: u64, result: &procraft_diffusion::RunResult, run: &Running, from_srg
             Some(colours) => colours.clone(),
             None => procraft_engine::pixel::colours_clear_of(&picture.rgba, backdrop),
         };
-        procraft_engine::pixel::key_backdrop(&mut picture.rgba, backdrop, &keep);
+        // (white it wears stays, and a panel or floor shadow the model drew behind it goes)
+        let (w, h) = (picture.width, picture.height);
+        procraft_engine::pixel::key_still(&mut picture.rgba, backdrop, &keep, w, h);
         // a picture of the character was given: this one at its scale, standing where it stands
         if let Some(character) = run.size_of.as_ref()
             && (character.width, character.height) == (picture.width, picture.height)

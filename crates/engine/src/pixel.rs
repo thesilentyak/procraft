@@ -781,6 +781,309 @@ pub fn key_backdrop(frame: &mut [u8], backdrop: [u8; 3], colours: &[[u8; 3]]) ->
     cleared
 }
 
+/// How near (as `apart` measures) a pixel must be to a white backdrop to be it: the palest shading
+/// on white clothes is 30 or so away, and cream highlights 20.
+const WHITE_WITHIN: u32 = 12;
+/// The fewest pixels a pocket of white has: smaller ones may be the whites of the eyes.
+const LEAST_POCKET: usize = 12;
+/// How near a pixel must be to a flat area's colour to belong to it.
+const FLAT_WITHIN: u32 = 12;
+/// Below this brightness a pixel is taken for outline.
+const OUTLINE_BELOW: u32 = 60;
+
+/// Whether a backdrop is white or a pale grey, which a character may well wear, unlike a key colour.
+pub fn backdrop_is_pale(backdrop: [u8; 3]) -> bool {
+    let (low, high) = (backdrop.iter().min(), backdrop.iter().max());
+    low.zip(high).is_some_and(|(&low, &high)| low >= 200 && high - low <= 24)
+}
+
+/// Takes the backdrop from a still picture of a character (straight RGBA, `width × height`): the
+/// panel and floor shadow a model may draw behind it, then the backdrop itself. A key colour goes
+/// wherever it is ([`key_backdrop`]). White goes where it reaches the outside, and from a pocket
+/// only when the pocket is a small one ringed by outline (a gap between the legs): one ringed by
+/// the character's own shading is white clothing, and stays, as do the whites of the eyes. Returns how many were cleared.
+pub fn key_still(frame: &mut [u8], backdrop: [u8; 3], colours: &[[u8; 3]], width: u32, height: u32) -> usize {
+    let mut still = Still::new(frame, width as usize, height as usize);
+    if still.width * still.height * 4 != still.rgba.len() || still.rgba.is_empty() {
+        return 0;
+    }
+    let pale = backdrop_is_pale(backdrop);
+    let before = still.solid();
+    if pale {
+        still.clear_reaching_outside(backdrop);
+    }
+    still.clear_panel(backdrop);
+    if pale {
+        still.clear_reaching_outside(backdrop);
+    }
+    still.clear_floor_shadow();
+    if pale {
+        still.clear_reaching_outside(backdrop);
+        let most = still.solid() * 6 / 100;
+        for area in still.areas(|c| apart(c, solid(backdrop)) <= WHITE_WITHIN) {
+            if (LEAST_POCKET..=most).contains(&area.pixels.len()) && still.ringed_by_outline(&area, backdrop) {
+                still.clear(&area);
+            }
+        }
+    }
+    let cleared = before - still.solid();
+    if pale { cleared } else { cleared + key_backdrop(frame, backdrop, colours) }
+}
+
+fn solid(c: [u8; 3]) -> [u8; 4] {
+    [c[0], c[1], c[2], 255]
+}
+
+fn is_outline(c: [u8; 4]) -> bool {
+    c[3] >= 128 && (u32::from(c[0]) * 3 + u32::from(c[1]) * 6 + u32::from(c[2])) / 10 < OUTLINE_BELOW
+}
+
+/// Pixels joined by their sides, and the box round them (its far sides included).
+struct Area {
+    pixels: Vec<usize>,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+}
+
+impl Area {
+    fn width(&self) -> usize {
+        self.right + 1 - self.left
+    }
+
+    fn height(&self) -> usize {
+        self.bottom + 1 - self.top
+    }
+}
+
+/// A still picture having its backdrop taken away.
+struct Still<'a> {
+    rgba: &'a mut [u8],
+    width: usize,
+    height: usize,
+}
+
+impl<'a> Still<'a> {
+    fn new(rgba: &'a mut [u8], width: usize, height: usize) -> Still<'a> {
+        Still { rgba, width, height }
+    }
+
+    fn at(&self, i: usize) -> [u8; 4] {
+        rgba_at(self.rgba, i)
+    }
+
+    fn is_clear(&self, i: usize) -> bool {
+        self.at(i)[3] < 128
+    }
+
+    fn solid(&self) -> usize {
+        self.rgba.as_chunks::<4>().0.iter().filter(|p| p[3] >= 128).count()
+    }
+
+    fn clear(&mut self, area: &Area) {
+        for &i in &area.pixels {
+            if let Some(px) = self.rgba.get_mut(i * 4..i * 4 + 4) {
+                px.fill(0);
+            }
+        }
+    }
+
+    /// The pixels at `i`'s sides; none for a side on the picture's edge.
+    fn beside(&self, i: usize) -> [Option<usize>; 4] {
+        let (x, y) = (i % self.width, i / self.width);
+        [
+            (x > 0).then(|| i - 1),
+            (x + 1 < self.width).then(|| i + 1),
+            (y > 0).then(|| i - self.width),
+            (y + 1 < self.height).then(|| i + self.width),
+        ]
+    }
+
+    /// Whether `i` is beside a clear pixel or the picture's edge.
+    fn at_outside(&self, i: usize) -> bool {
+        self.beside(i).into_iter().any(|j| j.is_none_or(|j| self.is_clear(j)))
+    }
+
+    /// Whether a corner of `i` touches a clear pixel.
+    fn at_outside_corner(&self, i: usize) -> bool {
+        let (x, y) = (i % self.width, i / self.width);
+        [(0, 0), (2, 0), (0, 2), (2, 2)].into_iter().any(|(dx, dy)| {
+            let (nx, ny) = ((x + dx).wrapping_sub(1), (y + dy).wrapping_sub(1));
+            nx < self.width && ny < self.height && self.is_clear(ny * self.width + nx)
+        })
+    }
+
+    /// The areas of solid pixels whose colour `wanted` takes.
+    fn areas(&self, wanted: impl Fn([u8; 4]) -> bool) -> Vec<Area> {
+        let mut left: Vec<bool> = self.rgba.as_chunks::<4>().0.iter().map(|&px| px[3] >= 128 && wanted(px)).collect();
+        let mut areas = Vec::new();
+        for start in 0..left.len() {
+            if !left.get_mut(start).is_some_and(std::mem::take) {
+                continue;
+            }
+            let (x, y) = (start % self.width, start / self.width);
+            let mut area = Area { pixels: vec![start], left: x, top: y, right: x, bottom: y };
+            let mut next = 0;
+            while let Some(&i) = area.pixels.get(next) {
+                next += 1;
+                let (x, y) = (i % self.width, i / self.width);
+                area.left = area.left.min(x);
+                area.right = area.right.max(x);
+                area.top = area.top.min(y);
+                area.bottom = area.bottom.max(y);
+                for j in self.beside(i).into_iter().flatten() {
+                    if left.get_mut(j).is_some_and(std::mem::take) {
+                        area.pixels.push(j);
+                    }
+                }
+            }
+            areas.push(area);
+        }
+        areas
+    }
+
+    /// Whether what is round `area` is mostly outline (or clear, or a rim of the backdrop), not the
+    /// character's shading.
+    fn ringed_by_outline(&self, area: &Area, backdrop: [u8; 3]) -> bool {
+        let inside: std::collections::HashSet<usize> = area.pixels.iter().copied().collect();
+        let ring: std::collections::HashSet<usize> = area
+            .pixels
+            .iter()
+            .flat_map(|&i| self.beside(i).into_iter().flatten())
+            .filter(|j| !inside.contains(j))
+            .collect();
+        let not_shading = |c: [u8; 4]| c[3] < 128 || is_outline(c) || apart(c, solid(backdrop)) <= WHITE_WITHIN;
+        let dark = ring.iter().filter(|&&j| not_shading(self.at(j))).count();
+        dark * 10 >= ring.len() * 6
+    }
+
+    /// Whether the solid pixels for which `part` holds are drawn with an outline: most of those
+    /// with anything else beside them are dark, or within two pixels of dark (a thin rim of
+    /// backdrop often runs round the outline).
+    fn is_outlined(&self, part: impl Fn(usize) -> bool) -> bool {
+        let part = |i: usize| !self.is_clear(i) && part(i);
+        let (mut edge, mut dark) = (0, 0);
+        for i in (0..self.width * self.height).filter(|&i| part(i)) {
+            if self.beside(i).into_iter().any(|j| j.is_none_or(|j| !part(j))) {
+                edge += 1;
+                let mut near = std::iter::once(i)
+                    .chain(self.beside(i).into_iter().flatten())
+                    .chain(self.beside(i).into_iter().flatten().flat_map(|j| self.beside(j).into_iter().flatten()));
+                dark += usize::from(near.any(|j| is_outline(self.at(j))));
+            }
+        }
+        dark * 10 >= edge * 6
+    }
+
+    /// Clears the backdrop's colour where it reaches the outside; a speck of it, by a corner too.
+    fn clear_reaching_outside(&mut self, backdrop: [u8; 3]) {
+        for area in self.areas(|c| apart(c, solid(backdrop)) <= WHITE_WITHIN) {
+            let speck = area.pixels.len() < 6;
+            if area.pixels.iter().any(|&i| self.at_outside(i) || (speck && self.at_outside_corner(i))) {
+                self.clear(&area);
+            }
+        }
+    }
+
+    /// Clears a flat panel drawn behind the character: one colour, a good part of the picture,
+    /// meeting the outside with no outline, an outlined character standing in front of it with
+    /// some of it to either side. Small spots of its colour on the character stay.
+    fn clear_panel(&mut self, backdrop: [u8; 3]) {
+        let total = self.solid();
+        let mut counts = std::collections::HashMap::<[u8; 4], usize>::new();
+        for &px in self.rgba.as_chunks::<4>().0.iter().filter(|p| p[3] >= 128 && !is_outline(**p)) {
+            *counts.entry(px).or_default() += 1;
+        }
+        let Some((colour, count)) = counts.into_iter().max_by_key(|&(c, n)| (n, c)) else { return };
+        if count * 5 < total {
+            return;
+        }
+        let flat = |c: [u8; 4]| c[3] >= 128 && apart(c, colour) <= FLAT_WITHIN;
+        let panel = self.areas(flat);
+        let at_outside = panel.iter().flat_map(|a| &a.pixels).filter(|&&i| self.at_outside(i)).count();
+        if at_outside * at_outside < 4 * count {
+            return;
+        }
+        let Some(character) = self.areas(|c| !flat(c)).into_iter().max_by_key(|a| a.pixels.len()) else { return };
+        let big = || panel.iter().filter(|a| a.pixels.len() * 20 >= count);
+        let (Some(left), Some(right), Some(top), Some(bottom)) = (
+            big().map(|a| a.left).min(),
+            big().map(|a| a.right).max(),
+            big().map(|a| a.top).min(),
+            big().map(|a| a.bottom).max(),
+        ) else {
+            return;
+        };
+        let behind = left < character.left && right > character.right;
+        if !behind || character.height() * 10 < (bottom + 1 - top) * 6 {
+            return;
+        }
+        let standing: std::collections::HashSet<usize> = character.pixels.iter().copied().collect();
+        if !self.is_outlined(|i| standing.contains(&i)) {
+            return;
+        }
+        let reaching: Vec<bool> = panel.iter().map(|a| a.pixels.iter().any(|&i| self.at_outside(i))).collect();
+        for (area, reaches) in panel.iter().zip(reaching) {
+            let n = area.pixels.len();
+            if n * 20 >= count || (n >= 8 && (reaches || self.ringed_by_outline(area, backdrop))) {
+                self.clear(area);
+            }
+        }
+        // specks where the panel's edge was blended with the backdrop
+        let blends: Vec<[u8; 4]> = (1..=8_u16)
+            .map(|k| {
+                let mix = |p: u8, b: u8| ((u16::from(p) * (10 - k) + u16::from(b) * k) / 10) as u8;
+                let ([pr, pg, pb, _], [br, bg, bb]) = (colour, backdrop);
+                [mix(pr, br), mix(pg, bg), mix(pb, bb), 255]
+            })
+            .collect();
+        for area in self.areas(|c| !flat(c) && blends.iter().any(|&b| apart(c, b) <= FLAT_WITHIN)) {
+            if area.pixels.len() < 6 && area.pixels.iter().any(|&i| self.at_outside(i) || self.at_outside_corner(i)) {
+                self.clear(&area);
+            }
+        }
+    }
+
+    /// Clears a flat floor shadow: one colour, wide and low, at the feet of an outlined character
+    /// and with no outline of its own.
+    fn clear_floor_shadow(&mut self) {
+        let Some(bottom) = (0..self.width * self.height).rev().find(|&i| !self.is_clear(i)).map(|i| i / self.width)
+        else {
+            return;
+        };
+        let top = (0..self.width * self.height).find(|&i| !self.is_clear(i)).map_or(0, |i| i / self.width);
+        let (tall, total) = (bottom + 1 - top, self.solid());
+        let mut colours: Vec<[u8; 4]> = Vec::new();
+        for y in (bottom + 1).saturating_sub(tall / 8 + 1)..=bottom {
+            for x in 0..self.width {
+                let c = self.at(y * self.width + x);
+                if c[3] >= 128 && !is_outline(c) && !colours.contains(&c) {
+                    colours.push(c);
+                }
+            }
+        }
+        for colour in colours {
+            for area in self.areas(|c| apart(c, colour) <= FLAT_WITHIN) {
+                let n = area.pixels.len();
+                let low = area.width() >= area.height() * 2 && area.top + tall / 5 >= bottom;
+                if n < 24 || n * 200 < total || !low {
+                    continue;
+                }
+                let inside: std::collections::HashSet<usize> = area.pixels.iter().copied().collect();
+                let edge = area
+                    .pixels
+                    .iter()
+                    .filter(|&&i| self.beside(i).into_iter().any(|j| j.is_none_or(|j| !inside.contains(&j))));
+                let (edge, open) = edge.fold((0, 0), |(e, o), &i| (e + 1, o + usize::from(self.at_outside(i))));
+                if open * 10 >= edge * 4 && self.is_outlined(|i| !inside.contains(&i)) {
+                    self.clear(&area);
+                }
+            }
+        }
+    }
+}
+
 /// The solid colours of `frame` (straight RGBA) other than those near `backdrop`: what keeps the
 /// sprite's own colours from being keyed when there's no palette to go by.
 pub fn colours_clear_of(frame: &[u8], backdrop: [u8; 3]) -> Vec<[u8; 3]> {
@@ -1205,6 +1508,105 @@ mod tests {
         assert_eq!(key_backdrop(&mut frame, magenta, &colours), 3);
         let solid: Vec<bool> = frame.as_chunks::<4>().0.iter().map(|p| p[3] >= 128).collect();
         assert_eq!(solid, [false, false, false, true, true, true, true]);
+    }
+
+    /// A character in outline, 20 × 36 at (22, 14) of 64 × 64, on `ground`: a white dress with grey
+    /// shading at its edges, and two legs with a closed gap between them.
+    fn in_a_white_dress(ground: impl Fn(usize, usize) -> [u8; 4]) -> Vec<u8> {
+        let (line, skin, shade, white) =
+            ([10, 8, 12, 255], [180, 100, 80, 255], [190, 200, 225, 255], [255, 255, 255, 255]);
+        let mut px: Vec<[u8; 4]> = (0..64 * 64).map(|i| ground(i % 64, i / 64)).collect();
+        for y in 14..50 {
+            for x in 22..42 {
+                let edge = x == 22 || x == 41 || y == 14 || y == 49;
+                let gap = (30..34).contains(&x) && (38..47).contains(&y);
+                let gap_line = (29..35).contains(&x) && (37..48).contains(&y);
+                px[y * 64 + x] = match () {
+                    () if edge => line,
+                    () if gap => ground(x, y),
+                    () if gap_line => line,
+                    () if y >= 36 || y < 18 => skin,
+                    () if x < 25 || x > 38 || y == 18 || y == 35 => shade,
+                    () => white,
+                };
+            }
+        }
+        px.concat()
+    }
+
+    fn solid_at(rgba: &[u8], x: usize, y: usize) -> bool {
+        rgba[(y * 64 + x) * 4 + 3] >= 128
+    }
+
+    #[test]
+    fn a_white_backdrop_goes_from_between_the_legs_and_a_white_dress_stays() {
+        let mut frame = in_a_white_dress(|_, _| [255; 4]);
+        // the white of an eye, in its outline
+        for (x, y, c) in [
+            (27, 15, 10),
+            (28, 15, 10),
+            (26, 16, 10),
+            (29, 16, 10),
+            (27, 17, 10),
+            (28, 17, 10),
+            (27, 16, 255),
+            (28, 16, 255),
+        ] {
+            frame[(y * 64 + x) * 4..][..3].fill(c);
+        }
+        let keep = colours_clear_of(&frame, [255; 3]);
+        key_still(&mut frame, [255; 3], &keep, 64, 64);
+        assert!(solid_at(&frame, 31, 25), "the dress stays");
+        assert!(solid_at(&frame, 27, 16) && solid_at(&frame, 28, 16), "the white of the eye stays");
+        assert!(!solid_at(&frame, 31, 42), "the gap between the legs goes");
+        assert!(!solid_at(&frame, 2, 2), "the outside goes");
+    }
+
+    #[test]
+    fn a_panel_and_a_floor_shadow_drawn_behind_a_character_go() {
+        let green = [173, 247, 124, 255];
+        let ground = |x: usize, y: usize| match () {
+            () if (8..56).contains(&x) && (6..46).contains(&y) => green,
+            () if (18..48).contains(&x) && (47..53).contains(&y) => [206, 216, 252, 255],
+            () => [255; 4],
+        };
+        let mut frame = in_a_white_dress(ground);
+        frame[(24 * 64 + 31) * 4..][..4].copy_from_slice(&green); // a badge of the panel's colour
+        let keep = colours_clear_of(&frame, [255; 3]);
+        key_still(&mut frame, [255; 3], &keep, 64, 64);
+        assert!(!solid_at(&frame, 10, 20) && !solid_at(&frame, 50, 20), "the panel goes");
+        assert!(!solid_at(&frame, 31, 42), "and between the legs");
+        assert!(!solid_at(&frame, 45, 50), "the shadow goes");
+        assert!(solid_at(&frame, 31, 25) && solid_at(&frame, 31, 24), "the dress and its badge stay");
+        assert_eq!(frame.as_chunks::<4>().0.iter().filter(|p| p[3] >= 128).count(), 20 * 36 - 4 * 9);
+    }
+
+    #[test]
+    fn a_one_coloured_sprite_isn_t_taken_for_a_panel() {
+        // a flat blob with no outline and a small face, then a wide flat body with dark clothes on it
+        for face in [(30..34, 28..30), (24..40, 14..50)] {
+            let mut frame: Vec<u8> = (0..64 * 64)
+                .flat_map(|i| {
+                    let (x, y) = (i % 64, i / 64);
+                    match () {
+                        () if face.0.contains(&x) && face.1.contains(&y) => [120, 70, 60, 255],
+                        () if (14..50).contains(&x) && (12..52).contains(&y) => [90, 200, 120, 255],
+                        () => [255; 4],
+                    }
+                })
+                .collect();
+            let keep = colours_clear_of(&frame, [255; 3]);
+            key_still(&mut frame, [255; 3], &keep, 64, 64);
+            assert_eq!(frame.as_chunks::<4>().0.iter().filter(|p| p[3] >= 128).count(), 36 * 40);
+        }
+    }
+
+    #[test]
+    fn a_key_coloured_backdrop_still_goes_wherever_it_is() {
+        let mut frame = in_a_white_dress(|_, _| [255, 0, 255, 255]);
+        let keep = colours_clear_of(&frame, [255, 0, 255]);
+        key_still(&mut frame, [255, 0, 255], &keep, 64, 64);
+        assert!(solid_at(&frame, 31, 25) && !solid_at(&frame, 31, 42) && !solid_at(&frame, 2, 2));
     }
 
     #[test]

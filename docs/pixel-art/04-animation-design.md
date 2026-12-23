@@ -230,3 +230,14 @@ Built 2026-11-27 (`crates/engine/src/animation.rs`'s tags, `crates/core/src/anim
   AI, outside the selection every frame keeps the sprite it was made from, pixel for pixel; only
   the selection moves. In-betweens are still cut to it (their two ends differ). This is the
   "Keep still" idea, which became the mask brush (`docs/generation/11-mask-proposal.md`).
+- 2026-12-22, still pictures (a character in a white dress came back with the dress clear, on a green
+  panel, with a floor shadow): on a white backdrop `key_backdrop` cleared every white pixel, since a
+  still made without a palette has no sprite white to keep. The model had also drawn the panel and
+  the shadow itself, which nothing looked for. Stills now go through `pixel::key_still`. White goes
+  where it reaches the outside, and from a pocket only when it's 12 pixels or more, at most 6% of the
+  character, and at least 60% ringed by outline: gaps between limbs measured 71% and up, the dress 10%
+  and 35%, ringed by its own shading. A panel goes when it's one colour, meets the outside with no
+  outline and has an outlined character standing in front; a shadow when it's one colour, wide and
+  low, at the feet. Key-coloured backdrops are keyed as before. Not caught: panels or shadows of
+  several colours, very dark shadows, and characters drawn with no outline; a plain white garment with
+  no shading at all, under 6% of the character, would still be taken for a gap.
