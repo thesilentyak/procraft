@@ -96,6 +96,7 @@ mod palettes;
 mod pick;
 mod pickers;
 mod pixel_art;
+mod pose_tool;
 mod puppet;
 mod sprite_sheet;
 mod sprite_sheet_import;
@@ -297,6 +298,7 @@ pub use plugins::{
     plugin_slider_at, plugin_slider_choice, plugin_slider_choices, plugin_slider_chosen, plugin_slider_shown,
     plugin_slider_whole,
 };
+pub use pose_tool::{PoseJointOptions, PoseJointView, PoseStep, PoseToolView, SkeletonTool};
 pub use presets::{
     CanvasPreset, P3, SRGB, per_inch, preset_height, preset_label, preset_number, preset_width, presets_from_json,
     presets_json, profile_chip, standard_presets,
@@ -961,6 +963,8 @@ pub(crate) struct State {
     mask_stroke: mask_brush::MaskStroke,
     /// Puppet mode, while open.
     puppet: Option<puppet::PuppetSession>,
+    /// The pose tool, while open.
+    pose_tool: Option<pose_tool::PoseSession>,
     /// An adjustment is open on the current layer, and what it last drew.
     adjusting: bool,
     /// The open adjustment's values, as the apps show them (adjusting.rs).
@@ -2386,6 +2390,7 @@ impl CanvasSession {
             colour_source: None,
             mask_stroke: mask_brush::MaskStroke::default(),
             puppet: None,
+            pose_tool: None,
             feather_base: None,
             feather_edge: false,
             selection_outlines: Vec::new(),

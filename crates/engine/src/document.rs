@@ -764,6 +764,9 @@ pub struct Document {
     /// Its puppets (docs/pixel-art/08-puppet-design.md): each a hidden group of parts.
     #[serde(default, deserialize_with = "or_default", skip_serializing_if = "Vec::is_empty")]
     pub puppets: Vec<crate::puppet::Puppet>,
+    /// Its characters with skeletons (docs/pixel-art/10-pose-tool-design.md): each a hidden group.
+    #[serde(default, deserialize_with = "or_default", skip_serializing_if = "Vec::is_empty")]
+    pub skeletons: Vec<crate::skeleton::Skeleton>,
 }
 
 /// Whether a canvas was made with the screen upright (see [`Document::made_turns`]).
@@ -856,6 +859,7 @@ impl Document {
             pixel_art: false,
             pixel_palette: Vec::new(),
             puppets: Vec::new(),
+            skeletons: Vec::new(),
         };
         doc.add_layer();
         doc
@@ -921,6 +925,7 @@ impl Document {
             d.guide = self.guide.clone();
             d.guide.follow(to_new);
             d.puppets.iter_mut().for_each(|p| p.follow(to_new));
+            d.skeletons.iter_mut().for_each(|s| s.follow(to_new));
         }
         d
     }
@@ -2314,6 +2319,7 @@ impl Document {
         let (current, ids): (LayerId, Vec<LayerId>) = (self.current, self.layers.iter().map(|l| l.id).collect());
         self.picked.retain(|p| *p != current && ids.contains(p));
         self.puppets = std::mem::take(&mut self.puppets).into_iter().filter_map(|p| p.repaired(&self)).collect();
+        self.skeletons = std::mem::take(&mut self.skeletons).into_iter().filter_map(|s| s.repaired(&self)).collect();
         self
     }
 

@@ -93,7 +93,7 @@ pub(crate) struct PuppetSession {
     drawn: Option<Pose>,
 }
 
-fn premultiplied(mut rgba: Vec<u8>) -> Vec<u8> {
+pub(crate) fn premultiplied(mut rgba: Vec<u8>) -> Vec<u8> {
     for px in rgba.as_chunks_mut::<4>().0 {
         let a = u32::from(px[3]);
         for c in px.iter_mut().take(3) {
@@ -103,7 +103,7 @@ fn premultiplied(mut rgba: Vec<u8>) -> Vec<u8> {
     rgba
 }
 
-fn straight(mut rgba: Vec<u8>) -> Vec<u8> {
+pub(crate) fn straight(mut rgba: Vec<u8>) -> Vec<u8> {
     crate::project::straighten(&mut rgba);
     rgba
 }
@@ -356,8 +356,8 @@ impl State {
     /// Shows the open puppet alone for drawing: the group seen (at rest in Parts and Joints;
     /// hidden under the overlay's pose in Pose). Returns what to give back after.
     pub(crate) fn puppet_shows(&mut self) -> Option<(Option<LayerId>, LayerId, bool)> {
-        let s = self.puppet.as_ref()?;
-        let (group, rest) = (s.group, s.step != PuppetStep::Pose);
+        let puppet = self.puppet.as_ref().map(|s| (s.group, s.step != PuppetStep::Pose));
+        let (group, rest) = puppet.or_else(|| self.pose_shows())?;
         let was = (self.doc.solo, group, self.doc.layer(group).is_some_and(|l| l.visible));
         self.doc.solo = Some(group);
         self.doc.set_visible(group, rest);
@@ -397,7 +397,8 @@ fn kind_from(name: &str) -> PartKind {
 
 impl CanvasSession {
     /// The layer menu's puppet row for layer `l`: Open Puppet on a puppet or a layer in one; Make
-    /// a Puppet on a paint layer or group of a pixel art canvas or an animation.
+    /// a Puppet on a paint layer or group of an animation (on pixel art the pose tool took its
+    /// place).
     pub(crate) fn puppet_row(&self, l: &crate::LayerInfo) -> Option<crate::LayerOptionRow> {
         let st = self.shared.lock();
         let id = LayerId(l.id);
@@ -412,11 +413,14 @@ impl CanvasSession {
         }
         let paint = l.kind == crate::LayerType::Paint && !l.text && l.plugin_kind.is_none() && l.filter.is_none();
         let fits = paint || l.kind == crate::LayerType::Group;
-        (fits && !l.locked && (st.doc.pixel_art || st.doc.animation.is_some())).then(|| row("Make a Puppet"))
+        (fits && !l.locked && !st.doc.pixel_art && st.doc.animation.is_some()).then(|| row("Make a Puppet"))
     }
 
     /// The open puppet's touches: down at window point `at`.
     pub(crate) fn puppet_down(&self, at: (f32, f32)) {
+        if self.pose_down(at) {
+            return;
+        }
         let mut guard = self.shared.lock();
         let st = &mut *guard;
         let Some(p) = st.window_to_canvas(at.0, at.1) else { return };
@@ -468,6 +472,9 @@ impl CanvasSession {
 
     /// The touch moved to window point `at`: what it took follows.
     pub(crate) fn puppet_move(&self, at: (f32, f32)) {
+        if self.pose_move(at) {
+            return;
+        }
         // in Parts, a drag paints the part being picked, as the Mask brush does
         let paint = {
             let mut st = self.shared.lock();
@@ -534,6 +541,9 @@ impl CanvasSession {
 
     /// The touch lifted at window point `at` (a tap when `tapped`).
     pub(crate) fn puppet_up(&self, at: (f32, f32), tapped: bool, cancelled: bool) {
+        if self.pose_up(at, tapped, cancelled) {
+            return;
+        }
         let (step, picking, grab, painting, start) = {
             let st = self.shared.lock();
             let Some(s) = st.puppet.as_ref() else { return };
@@ -655,6 +665,9 @@ impl CanvasSession {
 
     /// Whether the current frame was drawn from a puppet's pose (Frame options' Edit Pose).
     pub fn current_frame_posed(&self) -> bool {
+        if self.frame_has_pose() {
+            return true;
+        }
         let st = self.shared.lock();
         let frame = animation::current_frame(&st.doc).and_then(|i| animation::frames(&st.doc).get(i).copied());
         frame.is_some_and(|f| st.doc.puppets.iter().any(|p| p.frame_pose(f).is_some()))
@@ -663,6 +676,9 @@ impl CanvasSession {
     /// Edit Pose: puppet mode on the current frame's puppet at Pose, with its pose; Replace frame
     /// redraws it.
     pub fn edit_current_pose(&self) -> bool {
+        if self.edit_frame_pose() {
+            return true;
+        }
         let (group, frame) = {
             let st = self.shared.lock();
             let Some(frame) =

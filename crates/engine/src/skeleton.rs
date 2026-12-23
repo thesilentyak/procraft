@@ -117,6 +117,9 @@ impl Pose {
 pub struct PoseFrame {
     pub frame: LayerId,
     pub pose: Pose,
+    /// Filled in between two poses, rather than posed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub between: bool,
 }
 
 /// Pixels `from..to` of row `y` given to a bone by hand (Paint to correct).
@@ -472,6 +475,30 @@ impl Skeleton {
         Some(Curve { steps, curved: before.is_some() || after.is_some() })
     }
 
+    /// The bone nearest `p` at rest (the joint it ends at), how far along it `p` is, and how far off.
+    pub fn nearest_bone(&self, p: Point) -> Option<(JointId, f64, f64)> {
+        let rest = self.rest();
+        let mut best: Option<(JointId, f64, f64)> = None;
+        for j in &self.joints {
+            let Some(at) = self.curve(&rest, j.id).map(|c| c.beside(p)) else { continue };
+            if best.is_none_or(|b| at.distance < b.2) {
+                best = Some((j.id, at.along, at.distance));
+            }
+        }
+        best
+    }
+
+    /// Whether either hand is over the body rather than held clear of it: such arms can't be
+    /// placed from the silhouette.
+    pub fn arms_over_body(&self) -> bool {
+        let across = |j: &Joint| {
+            let Some(shoulder) = self.chain(j.id).first().and_then(|&s| self.joint(s)) else { return false };
+            let Some(chest) = shoulder.parent.and_then(|c| self.joint(c)) else { return false };
+            (j.at[0] - chest.at[0]).abs() < 2.0 * (shoulder.at[0] - chest.at[0]).abs()
+        };
+        self.joints.iter().filter(|j| j.limb.is_arm() && !self.children(j.id).any(|k| k.limb == j.limb)).any(across)
+    }
+
     fn unused_id(&self) -> JointId {
         self.joints.iter().map(|j| j.id).max().map_or(0, |id| id.saturating_add(1))
     }
@@ -648,10 +675,10 @@ impl Skeleton {
         self.frames.iter().find(|f| f.frame == frame).map(|f| &f.pose)
     }
 
-    pub fn keep_frame(&mut self, frame: LayerId, pose: Pose) {
+    pub fn keep_frame(&mut self, frame: LayerId, pose: Pose, between: bool) {
         match self.frames.iter_mut().find(|f| f.frame == frame) {
-            Some(f) => f.pose = pose,
-            None => self.frames.push(PoseFrame { frame, pose }),
+            Some(f) => (f.pose, f.between) = (pose, between),
+            None => self.frames.push(PoseFrame { frame, pose, between }),
         }
     }
 
@@ -772,4 +799,161 @@ fn runs(pixels: BTreeMap<(u32, u32), JointId>) -> Vec<Run> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::expect_used)]
+    use super::*;
+    use crate::skeleton_draw::Flesh;
+    use crate::skeleton_fit::fit;
+
+    const W: u32 = 96;
+    const INK: [u8; 4] = [20, 20, 30, 255];
+    const SKIN: [u8; 4] = [90, 170, 60, 255];
+
+    /// A person in outline: a head, a body, arms held out and two legs.
+    fn person() -> (Vec<u8>, Skeleton) {
+        let mut px = vec![0u8; (W * W * 4) as usize];
+        let boxes: [([u32; 4], [u8; 4]); 6] = [
+            ([40, 10, 56, 28], SKIN),
+            ([45, 27, 51, 34], SKIN),
+            ([40, 33, 56, 58], [200, 60, 50, 255]),
+            ([14, 35, 82, 42], SKIN),
+            ([40, 56, 47, 88], SKIN),
+            ([49, 56, 56, 88], SKIN),
+        ];
+        for grow in [1, 0] {
+            for ([x0, y0, x1, y1], c) in boxes {
+                for y in y0 - grow..y1 + grow {
+                    for x in x0 - grow..x1 + grow {
+                        let i = ((y * W + x) * 4) as usize;
+                        px[i..i + 4].copy_from_slice(&if grow == 1 { INK } else { c });
+                    }
+                }
+            }
+        }
+        let s = fit(&px, W, W, LayerId(1), LayerId(2)).unwrap();
+        (px, s)
+    }
+
+    fn id(s: &Skeleton, name: &str) -> JointId {
+        s.joints.iter().find(|j| j.name == name).unwrap().id
+    }
+
+    fn near(a: Point, b: Point) -> bool {
+        dist(a, b) < 0.01
+    }
+
+    /// A crouch with the right hand up.
+    fn crouch(s: &Skeleton) -> Pose {
+        let mut pose = Pose::default();
+        let planted = s.planted(&pose);
+        let (hips, hand) = (id(s, "Hips"), id(s, "Right hand"));
+        let (h, r) = (s.rest_at(hips), s.rest_at(hand));
+        s.drag(&mut pose, hips, [h[0] + 3.0, h[1] + 7.0], &planted);
+        s.drag(&mut pose, hand, [r[0] - 6.0, r[1] - 20.0], &planted);
+        pose
+    }
+
+    #[test]
+    fn the_joints_land_on_the_limbs() {
+        let (_, s) = person();
+        let at = |name: &str| s.rest_at(id(&s, name));
+        assert!(at("Head")[1] < 28.0 && (27.0..38.0).contains(&at("Neck")[1]), "{:?} {:?}", at("Head"), at("Neck"));
+        assert!(at("Left hand")[0] < 26.0 && at("Right hand")[0] > 70.0);
+        for name in ["Left hand", "Left elbow", "Right hand", "Right elbow"] {
+            assert!((34.0..43.0).contains(&at(name)[1]), "{name}: {:?}", at(name));
+        }
+        assert!(at("Left foot")[0] < 48.0 && at("Right foot")[0] > 48.0 && at("Left foot")[1] > 78.0);
+        // (its legs' outlines touch, so where they part is a guess)
+        assert!((50.0..68.0).contains(&at("Hips")[1]), "{:?}", at("Hips"));
+        assert!(!s.arms_over_body());
+    }
+
+    #[test]
+    fn bones_keep_their_length_and_planted_feet_their_place() {
+        let (_, s) = person();
+        let posed = s.posed(&crouch(&s));
+        for j in &s.joints {
+            let Some(p) = j.parent else { continue };
+            let (rest, now) = (dist(j.at, s.rest_at(p)), dist(posed.point(j.id), posed.point(p)));
+            assert!((rest - now).abs() < 1e-6, "{}: {rest} then {now}", j.name);
+        }
+        for name in ["Left foot", "Right foot", "Left toe", "Right toe"] {
+            assert!(near(posed.point(id(&s, name)), s.rest_at(id(&s, name))), "{name} moved");
+        }
+    }
+
+    #[test]
+    fn a_joint_put_into_a_bone_moves_nothing_and_taken_out_leaves_the_pose() {
+        let (_, mut s) = person();
+        s.pose = crouch(&s);
+        let was = s.posed(&s.pose);
+        let hand = id(&s, "Right hand");
+        let made = s.insert(hand, 0.4).unwrap();
+        let now = s.posed(&s.pose);
+        assert!(s.joints.iter().filter(|j| j.id != made).all(|j| near(was.point(j.id), now.point(j.id))));
+        assert_eq!(s.joint(hand).unwrap().parent, Some(made));
+        assert!(s.insert(hand, 0.01).is_none(), "too near the end");
+        assert!(s.remove(made));
+        let now = s.posed(&s.pose);
+        assert!(s.joints.iter().all(|j| near(was.point(j.id), now.point(j.id))));
+        assert!(!s.remove(id(&s, "Hips")), "the root stays");
+    }
+
+    #[test]
+    fn every_pixel_follows_a_bone_and_rest_is_the_drawing_exactly() {
+        let (px, s) = person();
+        let flesh = Flesh::new(&s, &px, W, W).unwrap();
+        assert_eq!(flesh.owners().count(), px.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count());
+        assert_eq!(crate::puppet::on_canvas(&flesh.draw(&s, &Pose::default()), W, W), px);
+        assert_eq!(flesh.bone_at([20.5, 38.5]), Some(id(&s, "Left hand")));
+        assert_eq!(flesh.bone_at([43.5, 80.5]), Some(id(&s, "Left foot")));
+    }
+
+    #[test]
+    fn a_posed_outline_has_no_gaps_and_no_colours_are_added() {
+        let (px, s) = person();
+        let flesh = Flesh::new(&s, &px, W, W).unwrap();
+        let d = flesh.draw(&s, &crouch(&s));
+        let out = d.rgba.as_chunks::<4>().0;
+        let own: std::collections::HashSet<[u8; 4]> = px.as_chunks::<4>().0.iter().copied().collect();
+        assert!(out.iter().all(|c| own.contains(c)));
+        let on = |x: usize, y: usize| out[y * d.width + x];
+        for y in 1..d.height - 1 {
+            for x in 1..d.width - 1 {
+                let open = [on(x - 1, y), on(x + 1, y), on(x, y - 1), on(x, y + 1)].iter().any(|c| c[3] == 0);
+                assert!(!open || on(x, y)[3] == 0 || on(x, y) == INK, "a gap at {x}, {y}");
+            }
+        }
+    }
+
+    #[test]
+    fn in_between_poses_keep_the_feet_down_and_meet_both_ends() {
+        let (_, s) = person();
+        let (a, b) = (Pose::default(), crouch(&s));
+        assert_eq!((s.between(&a, &b, 0.0), s.between(&a, &b, 1.0)), (a.clone(), b.clone()));
+        let foot = id(&s, "Left foot");
+        for t in [0.2, 0.5, 0.8] {
+            let posed = s.posed(&s.between(&a, &b, t));
+            assert!(near(posed.point(foot), s.rest_at(foot)), "at {t}: {:?}", posed.point(foot));
+        }
+    }
+
+    #[test]
+    fn a_skeleton_follows_the_canvas_with_what_was_painted_on_it() {
+        let (_, mut s) = person();
+        let hand = id(&s, "Left hand");
+        s.paint([(50, 40), (51, 40), (52, 40), (50, 41)], hand);
+        assert_eq!(s.painted.len(), 2, "kept by rows");
+        let at = s.rest_at(hand);
+        s.follow(Affine::translate(Vec2::new(10.0, -4.0)));
+        assert!(near(s.rest_at(hand), [at[0] + 10.0, at[1] - 4.0]));
+        assert_eq!(s.painted[0], Run { y: 36, from: 60, to: 63, bone: hand });
+        let text = serde_json::to_string(&s).unwrap();
+        let kept = serde_json::from_str::<Skeleton>(&text).unwrap();
+        assert_eq!((&kept.painted, kept.joints.len()), (&s.painted, 18), "kept in the artwork's file");
+        assert!(kept.joints.iter().zip(&s.joints).all(|(a, b)| a.name == b.name && near(a.at, b.at)));
+    }
 }

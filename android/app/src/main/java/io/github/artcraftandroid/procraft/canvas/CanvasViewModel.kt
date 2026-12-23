@@ -2121,6 +2121,9 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Puppet mode (ui/PuppetUi.kt). */
     val puppet by lazy { io.github.artcraftandroid.procraft.ui.PuppetState(this) }
+
+    /** The pose tool (ui/PoseUi.kt). */
+    val pose by lazy { io.github.artcraftandroid.procraft.ui.PoseToolState(this) }
     var symmetryOptionsOpen by mutableStateOf(false)
 
     /**
@@ -10401,6 +10404,7 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
         refreshFlags()
         refreshAnimation()
         puppet.refresh()
+        pose.refresh()
     }
 
     private fun refreshFlags() {

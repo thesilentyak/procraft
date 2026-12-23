@@ -161,6 +161,8 @@ pub enum LayerOption {
     MergeMask,
     /// Make a Puppet, or Open Puppet (on pixel art or an animation; docs/pixel-art/08).
     Puppet,
+    /// Pose, or Open Pose (on pixel art; docs/pixel-art/10).
+    Pose,
 }
 
 /// A row of a layer's options menu: what it does, its label, whether it can be chosen, and for a
@@ -552,6 +554,7 @@ impl CanvasSession {
         };
         let mut rows = layer_options(l, masked, guided);
         rows.extend(self.puppet_row(l));
+        rows.extend(self.pose_row(l));
         rows
     }
 
