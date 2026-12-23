@@ -55,7 +55,7 @@ class BackgroundToolState(private val vm: CanvasViewModel) {
         vm.refresh()
         if (started) {
             if (view?.found == false) {
-                vm.showDone("No plain background found: tap what should get")
+                vm.showDone("No plain background found: tap what should go")
             } else {
                 vm.showDone("Tap anything it got wrong")
             }
