@@ -700,7 +700,7 @@ impl CanvasSession {
                 canvas.collapse_steps();
             }
             st.revision += 1;
-            st.pose_tool = Some(PoseSession::new(group, PoseStep::Skeleton, frame));
+            st.pose_tool = Some(Box::new(PoseSession::new(group, PoseStep::Skeleton, frame)));
             group
         };
         self.pose_opened();
@@ -725,7 +725,7 @@ impl CanvasSession {
                 s.pose = pose;
             }
             st.doc.set_current(source);
-            st.pose_tool = Some(PoseSession::new(group, step, at));
+            st.pose_tool = Some(Box::new(PoseSession::new(group, step, at)));
         }
         self.pose_opened();
         true

@@ -964,7 +964,7 @@ pub(crate) struct State {
     /// Puppet mode, while open.
     puppet: Option<puppet::PuppetSession>,
     /// The pose tool, while open.
-    pose_tool: Option<pose_tool::PoseSession>,
+    pose_tool: Option<Box<pose_tool::PoseSession>>,
     /// An adjustment is open on the current layer, and what it last drew.
     adjusting: bool,
     /// The open adjustment's values, as the apps show them (adjusting.rs).
