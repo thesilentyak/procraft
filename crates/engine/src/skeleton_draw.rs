@@ -408,27 +408,29 @@ impl Flesh {
         }
         let pair = skeleton.joint(id).and_then(|j| j.pair);
         let mirrored = pair.and_then(|p| skeleton.joint(p)).map(|j| j.limb);
-        // the pixels of a limb's bones, its lines and the pixels of hands and feet aside
-        let look = |limb: Limb| {
+        // the colours of some bones' pixels, their lines aside; none for too few to go by
+        let look = |wanted: &dyn Fn(&Bone) -> bool| {
             let mut tally = Tally::default();
             for (o, c) in self.owner.iter().zip(&self.pixels) {
-                if o.and_then(|o| self.bones.get(o)).is_some_and(|b| b.limb == limb) && !self.strokes.contains(c) {
+                if o.and_then(|o| self.bones.get(o)).is_some_and(wanted) && !self.strokes.contains(c) {
                     tally.add(*c);
                 }
             }
-            tally
+            (tally.order.iter().map(|e| e.1).sum::<usize>() >= 12).then_some(tally)
         };
-        let mut tally = look(bone.limb);
-        if tally.order.iter().map(|e| e.1).sum::<usize>() < 12 {
-            tally = look(mirrored?);
-        }
+        // its own (a thigh over a boot), then its limb's, then the other side's
+        let tally = look(&|b| b.id == id)
+            .or_else(|| look(&|b| b.limb == bone.limb))
+            .or_else(|| look(&|b| Some(b.limb) == mirrored))?;
         let light = tally.most(|_| true)?;
         let bright = |c: Colour| u32::from(c[0]) * 3 + u32::from(c[1]) * 6 + u32::from(c[2]);
-        let dark = tally.most(|c| bright(c) < bright(light)).unwrap_or(light);
+        let dark = tally.most(|c| bright(c) < bright(light) && apart(c, light) < 100.0).unwrap_or(light);
         let thick = |limb: Option<Limb>| {
             self.bones.iter().filter(|b| Some(b.limb) == limb && b.thick > 1.5).map(|b| b.thick).fold(0.0, f64::max)
         };
-        let radius = thick(Some(bone.limb)).max(thick(mirrored)).max(1.5).min(bone.length * 0.45);
+        // (a small sprite's limbs are mostly line, and measure too thin)
+        let least = (self.height as f64 * 0.022).max(1.5);
+        let radius = thick(Some(bone.limb)).max(thick(mirrored)).max(least).min(bone.length * 0.45);
         let rgb = |c: Colour| [c[0], c[1], c[2]];
         // a thigh is only hidden at its top, under the clothes
         let to = if bone.limb.is_leg() { 0.45 } else { 1.0 };
@@ -729,20 +731,21 @@ fn own(
 }
 
 /// The body's colours behind the limbs that lie over it, for when they move away: each pixel of a
-/// limb with the body to both sides (or above and below), and the body's pixel it takes after.
+/// limb inside the body's own shape, and the body's pixel it takes after.
 fn behind(cut: &Cut, owner: &[Option<usize>], bones: &[Bone], strokes: &HashSet<Colour>) -> Vec<(usize, usize)> {
     let body = |i: usize| get(owner, i).and_then(|o| bones.get(o)).is_some_and(|b| b.limb == Limb::Core);
     let mut tones = Tally::default();
     for i in (0..owner.len()).filter(|&i| body(i)) {
         tones.add(cut.colour(i));
     }
+    let sides = body_sides(cut, owner, body);
     let mut found: Vec<(usize, f64, usize)> = Vec::new();
     let mut at: HashMap<usize, usize> = HashMap::new();
-    let mut span = |line: Vec<usize>| {
+    let mut take = |line: Vec<usize>| {
         let own: Vec<(usize, usize)> = line.iter().copied().enumerate().filter(|&(_, i)| body(i)).collect();
-        let (Some(&(first, _)), Some(&(last, _))) = (own.first(), own.last()) else { return };
-        for (k, &i) in line.iter().enumerate().take(last).skip(first + 1) {
-            if get(owner, i).is_none() || body(i) {
+        for (k, &i) in line.iter().enumerate() {
+            let inside = get(&sides, i / cut.w).is_some_and(|(l, r)| (l..=r).contains(&((i % cut.w) as f64)));
+            if get(owner, i).is_none() || body(i) || !inside {
                 continue;
             }
             for &(b, q) in &own {
@@ -768,10 +771,43 @@ fn behind(cut: &Cut, owner: &[Option<usize>], bones: &[Bone], strokes: &HashSet<
         }
     };
     for y in 0..cut.h {
-        span((0..cut.w).map(|x| y * cut.w + x).collect());
+        take((0..cut.w).map(|x| y * cut.w + x).collect());
     }
     for x in 0..cut.w {
-        span((0..cut.h).map(|y| y * cut.w + x).collect());
+        take((0..cut.h).map(|y| y * cut.w + x).collect());
     }
     found.into_iter().map(|(i, _, q)| (i, q)).collect()
+}
+
+/// The body's left and right side in each row, as columns. Where a limb hides a side it's carried
+/// on straight between the rows above and below that show it. None above and below the body.
+fn body_sides(cut: &Cut, owner: &[Option<usize>], body: impl Fn(usize) -> bool) -> Vec<Option<(f64, f64)>> {
+    let ends: Vec<Option<(usize, usize)>> = (0..cut.h)
+        .map(|y| {
+            let mut own = (0..cut.w).filter(|x| body(y * cut.w + x));
+            let first = own.next()?;
+            Some((first, own.next_back().unwrap_or(first)))
+        })
+        .collect();
+    // a side shows where nothing is drawn past it
+    let clear = |x: Option<usize>, y: usize| x.is_none_or(|x| x >= cut.w || get(owner, y * cut.w + x).is_none());
+    let shown = |left: bool| -> Vec<(usize, f64)> {
+        let mut out = Vec::new();
+        for (y, e) in ends.iter().enumerate() {
+            let Some((l, r)) = *e else { continue };
+            let (x, past) = if left { (l, l.checked_sub(1)) } else { (r, Some(r + 1)) };
+            if clear(past, y) {
+                out.push((y, x as f64));
+            }
+        }
+        out
+    };
+    let carried = |shown: &[(usize, f64)], y: usize| -> Option<f64> {
+        let above = shown.iter().rev().find(|s| s.0 <= y)?;
+        let below = shown.iter().find(|s| s.0 >= y)?;
+        let t = if below.0 == above.0 { 0.0 } else { (y - above.0) as f64 / (below.0 - above.0) as f64 };
+        Some(above.1 + (below.1 - above.1) * t)
+    };
+    let (left, right) = (shown(true), shown(false));
+    (0..cut.h).map(|y| carried(&left, y).zip(carried(&right, y))).collect()
 }

@@ -239,6 +239,10 @@ Animations get the same steps plus steadying (`align_to`, `steady_wobble`, `mend
 
 ### 6.2 Open items, roughly by priority
 
+0. **The pose tool** (2026-12-22, branch `update/pose-tool`) replaces puppets on pixel art. To try on
+   the tablet: does dragging feel right, is it quick enough, how often is the automatic skeleton
+   right on new characters. Next: smooth art, Hold, choosing which way a limb swings
+   (`docs/pixel-art/10-pose-tool-design.md`).
 1. Confirm the newest APK on the tablet: size matching, the still-picture colour fix, the
    Backdrop fix (green characters).
 2. Merge `update/puppet` into `main-diffusion` when he's happy (§3.1).

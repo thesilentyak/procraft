@@ -103,6 +103,11 @@ when something gets a name, and change it here first when a name changes.
 | **Joint** / **Root** | The point a part turns about / the part that carries the rest. | the dots; "Hangs from" |
 | **Puppet mode** | The mode with the puppet bar: the steps **Parts**, **Joints**, **Pose**. | "Parts", "Joints", "Pose", "Done" |
 | **Pose** / **Pose frame** | The puppet's turns and nudges / a frame drawn from a pose, kept with it. | "Add as frame", "Replace frame", "Edit Pose" |
+| **Pose tool** | A character given a skeleton and posed by dragging it, on pixel art (`docs/pixel-art/10-pose-tool-design.md`); steps **Skeleton** and **Pose**. | "Pose", "Open Pose" |
+| **Skeleton** / **Joint** / **Bone** | The hidden group with the character's copy and its joints / a point it bends at / the line from a joint to its parent, which pixels follow. | "Skeleton", "Joint" |
+| **Correct** | Pixels painted onto the chosen joint's bone. | "Correct" |
+| **Hidden part** | A limb's flesh the drawing hides, drawn in under it. | "Draw the part that's hidden" |
+| **Fill between** | Frames drawn between the poses, without AI. | "Fill between" |
 | **Fill behind** | Fills the gap a cut part left, from the picture's own colours. | "Fill behind" |
 | **In-between the poses** | (P4, later) AI in-betweens for each pair of pose frames. | "In-between the poses" |
 | **Backdrop** (parameter) | A workflow's hidden text parameter the app fills with the backdrop colour's name on pixel art. | never shown |

@@ -260,6 +260,12 @@ Package `io.github.hekel1989.procraftdiffusion.debug` (the old ProCraft debug ap
   Layer menu › Make a Puppet (pixel art or animated canvases): Parts (Pick, Make a part, Fill
   behind, Add drawing), Joints (drag dots, Hangs from), Pose (drag to turn, Rest, Mirror, Add as
   frame, Replace frame); Frame options › Edit Pose. P4 (In-between the poses) waits; desktop is P5.
+- **The pose tool** (`docs/pixel-art/10-pose-tool-design.md`): built 2026-12-22, in the puppet's
+  place on pixel art canvases (existing puppets still open). `crates/engine/src/skeleton.rs`
+  (joints, dragging, in-betweens), `skeleton_fit.rs` (placing them), `skeleton_draw.rs` (pixels),
+  `crates/core/src/pose_tool.rs`, `android/.../ui/PoseUi.kt`. Its touches come through puppet mode's
+  hooks (`puppet_down` and so on). A change to the fitting is tried on several characters: a rule
+  for one has moved others.
 
 ## Working with DeepSeek (optional)
 
