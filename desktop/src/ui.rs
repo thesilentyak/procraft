@@ -701,7 +701,10 @@ impl Interface {
             crate::adjustments::layer_opacity_bar(&ctx, opacity, crate::panel::bar_shown(&ctx));
         }
         #[cfg(feature = "generation")]
-        self.generation.poll(&ctx);
+        {
+            self.generation.poll(&ctx);
+            self.generation.agent.follow(&ctx, session);
+        }
         let lit = Lit {
             #[cfg(feature = "generation")]
             generate: self.open == Some(Popover::Generate),
@@ -2910,6 +2913,10 @@ impl Interface {
         if let Some((prompt, style, count)) = self.generation.form_to_keep(kept) {
             (self.prefs.generation_prompt, self.prefs.generation_style, self.prefs.generation_count) =
                 (prompt, style, count);
+            self.prefs.keep();
+        }
+        if let Some((address, code)) = self.generation.agent.take_kept() {
+            (self.prefs.agent_address, self.prefs.agent_code) = (address, code);
             self.prefs.keep();
         }
         if std::mem::take(&mut self.generation.settings_changed) {

@@ -179,6 +179,9 @@ pub struct Prefs {
     pub generation_prompt: String,
     pub generation_style: String,
     pub generation_count: u32,
+    /// The AI agent's helper: its address (empty: this computer) and its code.
+    pub agent_address: String,
+    pub agent_code: String,
     pub colour_names: bool,
     /// A floating bar of undo, redo, zoom, move and fit for one finger; a tap landing where the
     /// finger first touched, even if it drifts before lifting.
@@ -227,6 +230,8 @@ impl Default for Prefs {
             generation_prompt: String::new(),
             generation_style: String::new(),
             generation_count: 1,
+            agent_address: String::new(),
+            agent_code: String::new(),
             stabilization: 0.0,
             motion_filtering: 0.0,
             motion_expression: 0.0,
@@ -302,6 +307,8 @@ impl Prefs {
                 "generation_prompt" => p.generation_prompt = unescape(value),
                 "generation_style" => p.generation_style = value.trim().to_owned(),
                 "generation_count" => p.generation_count = value.trim().parse::<u32>().map_or(1, |c| c.clamp(1, 4)),
+                "agent_address" => p.agent_address = value.trim().to_owned(),
+                "agent_code" => p.agent_code = value.trim().to_owned(),
                 "generation_recent" => {
                     let prompt = unescape(value);
                     let prompt = prompt.trim();
@@ -432,6 +439,8 @@ impl Prefs {
             format!("generation_prompt {}", escape(&self.generation_prompt)),
             format!("generation_style {}", self.generation_style),
             format!("generation_count {}", self.generation_count),
+            format!("agent_address {}", self.agent_address),
+            format!("agent_code {}", self.agent_code),
         ];
         let floating = crate::floating_panels::PANELS.into_iter().zip(self.floating).filter_map(|(panel, window)| {
             Some(format!("{} {}", procraft_core::floating_key(panel), procraft_core::floating_kept(window?)))

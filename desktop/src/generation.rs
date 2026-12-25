@@ -73,10 +73,10 @@ const TAB_HEIGHT: f32 = 42.0;
 const WIDTH: f32 = 400.0;
 const PAD: f32 = 16.0;
 const LABEL: Themed = Themed(0x99FFFFFF, 0x99000000);
-const FIELD: Themed = Themed(0x12FFFFFF, 0x12000000);
-const ROW: Themed = Themed(0x0DFFFFFF, 0xFFD8D8D8);
-const INK: Themed = Themed(0xFFFFFFFF, 0xFF222222);
-const DIM: Themed = Themed(0x99FFFFFF, 0x99000000);
+pub(crate) const FIELD: Themed = Themed(0x12FFFFFF, 0x12000000);
+pub(crate) const ROW: Themed = Themed(0x0DFFFFFF, 0xFFD8D8D8);
+pub(crate) const INK: Themed = Themed(0xFFFFFFFF, 0xFF222222);
+pub(crate) const DIM: Themed = Themed(0x99FFFFFF, 0x99000000);
 const TRACK: Themed = Themed(0xFF414141, 0xFFBEBEBE);
 const KNOB: Themed = Themed(0xFFEDEDED, 0xFF3D3D3D);
 const BAR_FILL: Themed = Themed(0xF0202020, 0xF7F1F1F1);
@@ -123,6 +123,8 @@ pub struct GenerationUi {
     box_set_tapped: bool,
     box_editor: crate::generation_box::BoxEditor,
     pub generation: Arc<Generation>,
+    /// The AI agent's link, at the end of the server page.
+    pub agent: crate::agent::AgentUi,
     pub settings: GenerationSettings,
     /// The settings changed and are to be kept.
     pub settings_changed: bool,
@@ -221,6 +223,7 @@ impl GenerationUi {
         ui.style = prefs.generation_style.clone();
         ui.kept_style = (!prefs.generation_style.is_empty()).then(|| prefs.generation_style.clone());
         ui.count = prefs.generation_count.clamp(1, 4);
+        ui.agent = crate::agent::AgentUi::new(&prefs.agent_address, &prefs.agent_code);
         ui
     }
 
@@ -255,6 +258,7 @@ impl GenerationUi {
         let server = generation.server();
         GenerationUi {
             generation,
+            agent: crate::agent::AgentUi::new("", ""),
             address: settings.address.clone(),
             settings,
             settings_changed: false,
@@ -394,6 +398,7 @@ impl GenerationUi {
     /// The artwork is closing: its run is cancelled and its results kept with the artwork.
     pub fn leave(&mut self, session: &CanvasSession) {
         self.generation.leave(session);
+        self.agent.leave();
         self.state = GenerationState::default();
         self.tuck();
         self.was_running = false;
@@ -464,7 +469,18 @@ impl GenerationUi {
             panel::frame(ui, look, "generate frame", rect, arrow_x, backdrops);
             let body = panel::body(rect);
             match (self.view, self.server.connection) {
-                (View::Server, _) => self.server_view(ui, look, body),
+                // taller than a small window, it scrolls
+                (View::Server, _) => {
+                    ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("server page")
+                            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                            .show(ui, |ui| {
+                                let (page, _) = ui.allocate_exact_size(vec2(body.width(), content), Sense::hover());
+                                self.server_view(ui, look, page);
+                            });
+                    });
+                }
                 (View::Form, ServerConnection::NotSet) => self.not_set_up(ui, look, body),
                 (View::Form, _) => self.form(ui, look, session, body),
             }
@@ -497,9 +513,10 @@ impl GenerationUi {
     }
 
     fn server_height(&self) -> f32 {
-        let missing: usize = self.server.features.iter().map(|f| f.missing.len().max(1)).sum();
         let problem = if self.styles_problem.is_some() { 22.0 } else { 0.0 };
-        56.0 + 100.0 + 44.0 * 3.0 + 22.0 * missing as f32 + 30.0 + 56.0 + 52.0 + 70.0 + 68.0 + problem + PAD
+        let notes = if self.server.licence.is_empty() { 34.0 } else { 68.0 };
+        let status = lines_height(&self.status_lines()) + 12.0;
+        64.0 + 100.0 + status + 56.0 + 56.0 + 68.0 + problem + notes + crate::agent::HEIGHT + PAD
     }
 
     /// The title and, on its right, the connection: a dot and the server; tapped, the server view.
@@ -1226,7 +1243,7 @@ impl GenerationUi {
         y += 100.0;
         // what the server is and has
         let lines = self.status_lines();
-        let height: f32 = lines.iter().map(|l| 22.0 + 22.0 * l.2.len() as f32).sum::<f32>() + 16.0;
+        let height = lines_height(&lines);
         let group = Rect::from_min_max(pos2(left, y), pos2(right, y + height));
         ui.painter().rect_filled(group, 14.0, argb(ROW));
         let mut ly = y + 8.0;
@@ -1298,26 +1315,7 @@ impl GenerationUi {
         }
         y += 56.0;
         // NSFW
-        let row = Rect::from_min_max(pos2(left, y), pos2(right, y + 44.0));
-        ui.painter().rect_filled(row, 14.0, argb(ROW));
-        text(
-            ui.painter(),
-            pos2(left + 16.0, row.center().y),
-            Align2::LEFT_CENTER,
-            "Show NSFW tags",
-            15.0,
-            Weight::Regular,
-            argb(INK),
-        );
-        let knob = Rect::from_center_size(pos2(right - 38.0, row.center().y), vec2(50.0, 30.0));
-        ui.painter().rect_filled(
-            knob,
-            15.0,
-            if self.settings.nsfw { argb(pc::ACCENT) } else { Color32::from_rgb(0x74, 0x73, 0x77) },
-        );
-        let kx = if self.settings.nsfw { knob.right() - 15.0 } else { knob.left() + 15.0 };
-        ui.painter().circle_filled(pos2(kx, knob.center().y), 12.0, Color32::WHITE);
-        if ui.interact(row, ui.scope_id().with("nsfw"), Sense::click()).clicked() {
+        if switch_row(ui, left, right, y, "Show NSFW tags", self.settings.nsfw) {
             self.settings.nsfw = !self.settings.nsfw;
             self.generation.set_settings(self.settings.clone());
             self.settings_changed = true;
@@ -1337,6 +1335,7 @@ impl GenerationUi {
             });
             y += 34.0;
         }
+        self.agent.section(ui, left, right, y);
     }
 
     /// The Styles folder row: where the styles are kept, Import to copy one in, Change to choose
@@ -1935,6 +1934,25 @@ fn label(ui: &Ui, at: egui::Pos2, words: &str) {
     text(ui.painter(), at, Align2::LEFT_TOP, words, 12.0, Weight::Medium, argb(LABEL));
 }
 
+/// A server page row at `y`: `words` and a switch, `on` or off; whether it was tapped.
+pub(crate) fn switch_row(ui: &Ui, left: f32, right: f32, y: f32, words: &str, on: bool) -> bool {
+    let row = Rect::from_min_max(pos2(left, y), pos2(right, y + 44.0));
+    ui.painter().rect_filled(row, 14.0, argb(ROW));
+    let at = pos2(left + 16.0, row.center().y);
+    text(ui.painter(), at, Align2::LEFT_CENTER, words, 15.0, Weight::Regular, argb(INK));
+    let knob = Rect::from_center_size(pos2(right - 38.0, row.center().y), vec2(50.0, 30.0));
+    let track = if on { argb(pc::ACCENT) } else { Color32::from_rgb(0x74, 0x73, 0x77) };
+    ui.painter().rect_filled(knob, 15.0, track);
+    let kx = if on { knob.right() - 15.0 } else { knob.left() + 15.0 };
+    ui.painter().circle_filled(pos2(kx, knob.center().y), 12.0, Color32::WHITE);
+    ui.interact(row, ui.scope_id().with(("switch row", words)), Sense::click()).clicked()
+}
+
+/// How tall the server's status shows (`GenerationUi::status_lines`).
+fn lines_height(lines: &[(String, (String, u32), Vec<String>)]) -> f32 {
+    lines.iter().map(|l| 22.0 + 22.0 * l.2.len() as f32).sum::<f32>() + 16.0
+}
+
 /// A slider along `track` at `value` (0..1); where it's dragged or tapped to, if it was.
 pub(crate) fn slider(ui: &Ui, _look: &mut Look, track: Rect, value: f32, id: &str) -> Option<f32> {
     let hit = track.expand2(vec2(10.0, 14.0));
@@ -2040,7 +2058,7 @@ fn megapixels(mp: f32) -> String {
 }
 
 /// `text` cut to `most` characters.
-fn shorten(text: &str, most: usize) -> String {
+pub(crate) fn shorten(text: &str, most: usize) -> String {
     let mut cut: String = text.chars().take(most).collect();
     if cut.len() < text.len() {
         cut.push('…');
@@ -2116,6 +2134,51 @@ mod tests {
         frame(&ctx, &mut ui, &mut look, &session, vec![button(false)]);
         assert_ne!(ui.prompt, "light", "the click completed the tag");
         assert!(ctx.memory(|m| m.has_focus(id)), "the field is still being typed in");
+    }
+
+    #[test]
+    fn the_server_page_scrolls_to_the_agent_s_switch_in_a_small_window() {
+        for (tall, scrolls) in [(1400.0, false), (600.0, true)] {
+            let ctx = egui::Context::default();
+            let mut look = Look::default();
+            let session = CanvasSession::new(400, 300);
+            let settings = GenerationSettings { address: String::new(), nsfw: false, largest_megapixels: None };
+            let mut ui = GenerationUi::new(settings, GenerationResolution::Normal);
+            ui.open_server();
+            let mut shown = Rect::NOTHING;
+            let mut frame = |events| {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, tall))),
+                    time: Some(ctx.input(|i| i.time) + 0.5),
+                    events,
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |root| {
+                    let ctx = root.ctx().clone();
+                    let button = Rect::from_min_size(pos2(600.0, 10.0), vec2(40.0, 40.0));
+                    shown = ui.popover(&ctx, &mut look, &session, button, &mut Vec::new());
+                });
+                out.textures_delta.clear();
+                ctx.read_response(crate::agent::field_id("Code")).expect("the code's field").rect.bottom()
+            };
+            frame(vec![]);
+            let first = frame(vec![]);
+            frame(vec![egui::Event::PointerMoved(pos2(620.0, 300.0))]);
+            frame(vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: vec2(0.0, -2000.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: Default::default(),
+            }]);
+            let mut last = first;
+            for _ in 0..20 {
+                last = frame(vec![]);
+            }
+            assert_eq!(last < first - 1.0, scrolls, "from {first} to {last} in a window {tall} tall");
+            // the switch, how it stands (in two lines) and the last script fit under the fields
+            assert!(last + 122.0 < shown.bottom(), "{last} in {shown:?}");
+        }
     }
 
     /// One frame of the results tray alone, with `events`.

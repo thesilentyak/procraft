@@ -14,6 +14,8 @@ pub const APP_DIR: &str = "procraft-diffusion";
 mod actions;
 mod adjust_panels;
 mod adjustments;
+#[cfg(feature = "generation")]
+mod agent;
 mod alert;
 mod animated_export;
 mod animation;
