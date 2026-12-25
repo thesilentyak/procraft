@@ -271,6 +271,12 @@ Package `io.github.hekel1989.procraftdiffusion.debug` (the old ProCraft debug ap
   `crates/core/src/background_tool.rs`, `android/.../ui/BackgroundUi.kt`. It leaves a busy scene and a
   hard black floor shadow for the user to tap. A change to its rules is checked on white clothes on
   white, a floor shadow, a gradient and a busy scene together: a fix for one has broken another.
+- **AI agent** (`docs/agent.md`, built 2026-12-25): Claude sees the open artwork and works on it with
+  scripts, each one step of undo. `crates/core/src/agent_script.rs` (the commands, from a fixed set: never
+  one that reaches files, the network or settings), `agent_link.rs` (calls out to the helper; the app
+  opens no port; off at every start), `tools/agent/procraft_agent.py` (the helper, an MCP server),
+  `AgentUi.kt` and `desktop/src/agent.rs` at the end of Generate's server page. A new command goes in
+  `docs/agent.md`, `agent_script/steps.rs` and the helper's `COMMANDS` together.
 
 ## Working with DeepSeek (optional)
 

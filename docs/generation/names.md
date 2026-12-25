@@ -113,3 +113,11 @@ when something gets a name, and change it here first when a name changes.
 | **In-between the poses** | (P4, later) AI in-betweens for each pair of pose frames. | "In-between the poses" |
 | **Backdrop** (parameter) | A workflow's hidden text parameter the app fills with the backdrop colour's name on pixel art. | never shown |
 | **Character in a pose** | The starter that draws the character in a layer in the pose the prompt gives (SnapRef). | "Keep style", "Likeness" |
+
+## AI agent (`docs/agent.md`)
+
+| Name | What it is | Shown as |
+|---|---|---|
+| **AI agent** | The switch that lets Claude, or another agent, work on the open artwork (`crates/core/src/agent_link.rs`, `AgentUi.kt`, `desktop/src/agent.rs`). | "AI agent", "Let it work here" |
+| **Helper** | The program on the user's computer between the agent and the app (`tools/agent/procraft_agent.py`). | "the helper" |
+| **Script** | A list of drawing and layer steps the agent sends, one step of undo (`crates/core/src/agent_script.rs`). | "Last: …" |

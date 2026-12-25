@@ -16,6 +16,9 @@ mod activity;
 mod adjust;
 mod adjust_menu;
 mod adjusting;
+#[cfg(feature = "generation")]
+mod agent_link;
+mod agent_script;
 mod animation;
 mod animation_names;
 mod app_log;
@@ -185,6 +188,9 @@ pub use adjust_menu::{
     quick_action_adjustment,
 };
 pub use adjusting::{AdjustShown, CLONE_PUCK_RADIUS};
+#[cfg(feature = "generation")]
+pub use agent_link::{AgentLink, AgentLinkStatus};
+pub use agent_script::run_agent_script;
 pub use animation::{
     AnimationPlayback, AnimationSettings, FrameRate, PlayStep, animation_next_step, export_fps_at, export_fps_fraction,
     export_fps_label, frame_rate,
