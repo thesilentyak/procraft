@@ -1,0 +1,6 @@
+{"name": "Recolour, outline and shadow", "steps": [
+  {"do": "replace_colour", "from": "#e0244f", "to": "#2f7de1", "tolerance": 40},
+  {"do": "outline", "width": 1, "colour": "#101020"},
+  {"do": "shadow", "dx": 1, "dy": 1, "colour": "#00000080"},
+  {"do": "look"}
+]}

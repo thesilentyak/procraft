@@ -1,0 +1,5 @@
+{"name": "Pixel heart", "steps": [
+  {"do": "add_layer", "name": "Heart", "as": "heart"},
+  {"do": "pixels", "layer": "heart", "x": 0, "y": 0, "rows": ["................", "..oooo....oooo..", ".orrrro..orrrro.", "orwwrrroorrrrrdo", "orwrrrrrrrrrrrdo", "orrrrrrrrrrrrrdo", "orrrrrrrrrrrrrdo", ".orrrrrrrrrrrdo.", "..orrrrrrrrrdo..", "...orrrrrrrdo...", "....orrrrrdo....", ".....orrrdo.....", "......ordo......", ".......oo.......", "................", "................"], "palette": {"o": "#3b0a1e", "r": "#e0244f", "d": "#a3123f", "w": "#ffd9e0"}},
+  {"do": "look", "layer": "heart", "max": 256}
+]}
