@@ -310,6 +310,7 @@ object GenerationUi {
     fun opened(session: CanvasSession, folder: String) {
         opened = session to folder
         generation?.setFolder(session, folder)
+        AgentUi.opened(session)
         tuck()
     }
 
@@ -398,6 +399,7 @@ object GenerationUi {
 
     /** The artwork is closing: its run is cancelled and its results dropped. */
     fun leave(vm: CanvasViewModel) {
+        AgentUi.leave()
         val s = vm.session ?: return
         generation?.leave(s)
         Workflows.clearLayers()
@@ -443,7 +445,7 @@ object GenerationUi {
         }
         Popover(400.dp, arrowX, modifier.then(room)) {
             when {
-                view == View.SERVER -> ServerView(context, g)
+                view == View.SERVER -> ServerView(vm, context, g)
                 server?.connection == ServerConnection.NOT_SET -> NotSetUp()
                 else -> Form(vm, g)
             }
@@ -1102,7 +1104,7 @@ object GenerationUi {
 
     /** The server: its address, what it has and what that's enough for, NSFW, and the notes. */
     @Composable
-    private fun ServerView(context: Context, g: Generation) {
+    private fun ServerView(vm: CanvasViewModel, context: Context, g: Generation) {
         val focus = LocalFocusManager.current
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", color = Pc.Accent, fontSize = 30.sp, modifier = Modifier.tap { view = View.FORM }.padding(horizontal = 8.dp))
@@ -1173,6 +1175,7 @@ object GenerationUi {
             StylesFolderRow(context, g)
             Text("Pictures and prompts go to this server and nowhere else.", color = Dim, fontSize = 12.5.sp)
             server?.licence?.takeIf { it.isNotEmpty() }?.let { Text("Anima: $it", color = Dim, fontSize = 12.5.sp) }
+            AgentUi.Section(vm, context, settings.address)
         }
     }
 

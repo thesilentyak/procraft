@@ -3764,7 +3764,8 @@ class CanvasViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** The open artwork is being saved to leave it. */
-    private var leaving = false
+    var leaving = false
+        private set
 
     /**
      * Saves the open artwork and goes back to the gallery, then [then]. An artwork is never left with
